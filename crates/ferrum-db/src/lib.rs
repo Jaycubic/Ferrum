@@ -9,6 +9,7 @@
 mod audit;
 mod db;
 mod directory;
+pub mod idempotency;
 mod tenant_tx;
 #[cfg(feature = "test-support")]
 pub mod test_support;
