@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "AGPL-3.0-only"
+repository = "https://github.com/Jaycubic/Ferrum"
+publish = false
+
+[workspace.dependencies]
+ferrum-kernel = { path = "crates/ferrum-kernel" }
+proptest = { version = "1", default-features = false, features = ["std"] }
+thiserror = "2"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+overflow-checks = true
