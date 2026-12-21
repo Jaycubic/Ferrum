@@ -1,0 +1,30 @@
+[package]
+name = "ferrum"
+description = "The Ferrum server, its worker and its administration commands."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+clap.workspace = true
+ferrum-db.workspace = true
+ferrum-http.workspace = true
+ferrum-stock.workspace = true
+tokio = { workspace = true, features = ["net", "signal"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+ferrum-db = { workspace = true, features = ["test-support"] }
+ferrum-kernel.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["io-util", "process"] }
+uuid.workspace = true
+
+[lints]
+workspace = true

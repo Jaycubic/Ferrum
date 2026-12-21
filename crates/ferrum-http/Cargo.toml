@@ -1,0 +1,32 @@
+[package]
+name = "ferrum-http"
+description = "Ferrum's HTTP API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+ferrum-db.workspace = true
+ferrum-kernel.workspace = true
+ferrum-stock.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+ferrum-db = { workspace = true, features = ["test-support"] }
+sqlx.workspace = true
+tokio = { workspace = true, features = ["io-util", "net"] }
+tower.workspace = true
+
+[lints]
+workspace = true
