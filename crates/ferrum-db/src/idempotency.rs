@@ -106,15 +106,25 @@ pub async fn finish(
     Ok(())
 }
 
-/// Deletes this tenant's records older than `older_than`. Returns how many.
-pub async fn purge(tx: &mut TenantTx, older_than: Duration) -> Result<u64, DbError> {
+/// Deletes up to `limit` of this tenant's records older than `older_than`, the
+/// oldest first. Returns how many. Commit between calls, so that a long backlog
+/// shrinks even if a later call fails.
+pub async fn purge(tx: &mut TenantTx, older_than: Duration, limit: i64) -> Result<u64, DbError> {
     let tenant = tx.tenant().0;
+    // now(), unlike clock_timestamp(), can be looked up in the index. An array of row
+    // addresses is read directly, whatever PostgreSQL expects the table's size to be.
     let deleted = sqlx::query(
         "DELETE FROM platform.idempotency
-         WHERE tenant_id = $1 AND created_at <= clock_timestamp() - make_interval(secs => $2)",
+         WHERE tenant_id = $1 AND ctid = ANY (ARRAY(
+             SELECT ctid FROM platform.idempotency
+             WHERE tenant_id = $1 AND created_at <= now() - make_interval(secs => $2)
+             ORDER BY created_at
+             LIMIT $3
+         ))",
     )
     .bind(tenant)
     .bind(older_than.as_secs_f64())
+    .bind(limit)
     .execute(tx.conn())
     .await?;
     Ok(deleted.rows_affected())

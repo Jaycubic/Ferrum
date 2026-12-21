@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ferrum_db::TenantTx;
+use ferrum_db::{DbError, TenantTx};
 use ferrum_kernel::{HoldId, LocationId, VariantId};
 use sqlx::{Connection, PgConnection};
 use uuid::Uuid;
@@ -14,6 +14,8 @@ use crate::{Level, Line, MAX_LINES, StockError};
 const BATCH: i64 = 1_000;
 /// Quantities above this are taken from the pool as a number, not as unit rows.
 const LARGEST_FROM_UNITS: i64 = 100;
+/// How often to look for units again before asking the buyer to try later.
+const ATTEMPTS: u32 = 3;
 
 /// Adds stock. Returns the new level.
 pub async fn receive(tx: &mut TenantTx, line: Line) -> Result<Level, StockError> {
@@ -247,29 +249,7 @@ impl Want {
         }
         let units = self.quantity - bulk;
         if units > 0 {
-            let taken = sqlx::query(
-                "WITH free AS MATERIALIZED (
-                     SELECT unit_no FROM stock.unit
-                     WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
-                       AND hold_id IS NULL
-                     ORDER BY unit_no
-                     LIMIT $4
-                     FOR UPDATE
-                 )
-                 UPDATE stock.unit SET hold_id = $5
-                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
-                   AND unit_no = ANY (ARRAY(SELECT unit_no FROM free))",
-            )
-            .bind(self.tenant)
-            .bind(self.variant.0)
-            .bind(self.location.0)
-            .bind(units)
-            .bind(self.hold)
-            .execute(&mut *conn)
-            .await?;
-            if i64::try_from(taken.rows_affected()) != Ok(units) {
-                return Err(self.out_of_stock());
-            }
+            self.wait_for_units(conn, units).await?;
         }
         sqlx::query(
             "INSERT INTO stock.hold_line
@@ -285,6 +265,75 @@ impl Want {
         .execute(conn)
         .await?;
         Ok(())
+    }
+
+    /// Takes units, waiting for locked ones. A statement sees only the units that
+    /// were free when it began, so after waiting in vain, look again: others may
+    /// have been given back meanwhile.
+    async fn wait_for_units(&self, conn: &mut PgConnection, units: i64) -> Result<(), StockError> {
+        for _ in 0..ATTEMPTS {
+            let mut attempt = conn.begin().await?;
+            if self.try_locked_units(&mut attempt, units).await? == units {
+                attempt.commit().await?;
+                return Ok(());
+            }
+            attempt.rollback().await?;
+            if self.count_free_units(conn, units).await? < units {
+                return Err(self.out_of_stock());
+            }
+        }
+        Err(DbError::Busy.into())
+    }
+
+    async fn try_locked_units(
+        &self,
+        conn: &mut PgConnection,
+        units: i64,
+    ) -> Result<i64, StockError> {
+        let taken = sqlx::query(
+            "WITH free AS MATERIALIZED (
+                 SELECT unit_no FROM stock.unit
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                   AND hold_id IS NULL
+                 ORDER BY unit_no
+                 LIMIT $4
+                 FOR UPDATE
+             )
+             UPDATE stock.unit SET hold_id = $5
+             WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+               AND unit_no = ANY (ARRAY(SELECT unit_no FROM free))",
+        )
+        .bind(self.tenant)
+        .bind(self.variant.0)
+        .bind(self.location.0)
+        .bind(units)
+        .bind(self.hold)
+        .execute(conn)
+        .await?;
+        Ok(taken.rows_affected().cast_signed())
+    }
+
+    /// Counts free units, locked or not, but no further than `enough`.
+    async fn count_free_units(
+        &self,
+        conn: &mut PgConnection,
+        enough: i64,
+    ) -> Result<i64, StockError> {
+        let free = sqlx::query_scalar(
+            "SELECT count(*) FROM (
+                 SELECT FROM stock.unit
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                   AND hold_id IS NULL
+                 LIMIT $4
+             ) AS free",
+        )
+        .bind(self.tenant)
+        .bind(self.variant.0)
+        .bind(self.location.0)
+        .bind(enough)
+        .fetch_one(conn)
+        .await?;
+        Ok(free)
     }
 
     fn out_of_stock(&self) -> StockError {

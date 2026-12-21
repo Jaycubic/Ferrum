@@ -124,6 +124,27 @@ async fn busy_last_unit_is_not_empty() {
     second_buyer_waits(&t, &a, v, l, 3).await;
 }
 
+/// While a buyer waits for the last locked unit, another one becomes free.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_unit_freed_while_waiting_is_found() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+    let (v, l) = stock(&t, &a, 2).await;
+    let earlier = buy(&t.db, &a, &[line(v, l, 1)], TTL).await.unwrap();
+    let mut other = t.db.tenant_tx(&a, "test").await.unwrap();
+    reserve(&mut other, &[line(v, l, 1)], TTL).await.unwrap();
+
+    let (db, scope) = (t.db.clone(), a.clone());
+    let waiting = tokio::spawn(async move { buy(&db, &scope, &[line(v, l, 1)], TTL).await });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    with_retry!(t.db, &a, |tx| release(tx, earlier)).unwrap();
+    other.commit().await.unwrap();
+
+    waiting.await.unwrap().unwrap();
+    let after = level_of(&t.db, &a, v, l).await;
+    assert_eq!((after.available, after.held), (0, 2));
+}
+
 /// Small and wholesale buyers of one product, with holds given back meanwhile.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mixed_quantities_do_not_deadlock() {

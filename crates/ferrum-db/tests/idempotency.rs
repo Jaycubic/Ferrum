@@ -167,8 +167,8 @@ async fn purge_removes_only_old_records_of_one_tenant() {
 
     let mut tx = t.worker.tenant_tx(&a, "test.purge").await.unwrap();
     let day = Duration::from_secs(24 * 60 * 60);
-    assert_eq!(purge(&mut tx, day).await.unwrap(), 0);
-    assert_eq!(purge(&mut tx, Duration::ZERO).await.unwrap(), 1);
+    assert_eq!(purge(&mut tx, day, 10).await.unwrap(), 0);
+    assert_eq!(purge(&mut tx, Duration::ZERO, 10).await.unwrap(), 1);
     tx.commit().await.unwrap();
 
     let mut tx = t.db.tenant_tx(&b, OP).await.unwrap();
@@ -176,6 +176,43 @@ async fn purge_removes_only_old_records_of_one_tenant() {
         begin(&mut tx, OP, &k, b"body").await,
         Ok(Begin::Fresh)
     ));
+}
+
+/// Records are kept for a day, so most are too new to delete. Reading them all in
+/// every round would in time take longer than a statement may.
+#[tokio::test]
+async fn purge_reads_only_what_it_deletes() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+    let mut tx = t.db.tenant_tx(&a, OP).await.unwrap();
+    sqlx::query(
+        "INSERT INTO platform.idempotency (tenant_id, op, key, request_hash, created_at)
+         SELECT $1, 'test', 'attempt-' || n, sha256(''),
+                now() - CASE WHEN n <= 5 THEN interval '2 days' ELSE interval '0' END
+         FROM generate_series(1, 5000) AS n",
+    )
+    .bind(a.tenant().0)
+    .execute(tx.conn())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("ANALYZE platform.idempotency")
+        .execute(t.owner.pool())
+        .await
+        .unwrap();
+
+    let mut tx = t.worker.tenant_tx(&a, "test.purge").await.unwrap();
+    let day = Duration::from_secs(24 * 60 * 60);
+    assert_eq!(purge(&mut tx, day, 3).await.unwrap(), 3);
+    assert_eq!(purge(&mut tx, day, 3).await.unwrap(), 2);
+    let read: i64 = sqlx::query_scalar(
+        "SELECT seq_tup_read + idx_tup_fetch FROM pg_stat_xact_user_tables
+         WHERE relid = 'platform.idempotency'::regclass",
+    )
+    .fetch_one(tx.conn())
+    .await
+    .unwrap();
+    assert!(read < 50, "read {read} rows to delete 5");
 }
 
 #[test]

@@ -58,7 +58,7 @@ flowchart LR
   W --> X[Payments, carriers, webhooks]
 ```
 
-**Decision A1: one process, strict modules.** Checkout must take stock, record the order and write the ledger together or not at all. Shopify's split stores oversold for exactly this reason, and the Online Marketplace benchmark found distributed transactions costly. Modules are separate crates with separate database schemas. They call each other only through published Rust traits, and CI fails if a module names another module's schema.
+**Decision A1: one process, strict modules.** Checkout must take stock, record the order and write the ledger together or not at all. Shopify's split stores oversold for exactly this reason, and the Online Marketplace benchmark found distributed transactions costly. Modules are separate crates with separate database schemas. They call each other only through published Rust traits, and a CI check for a module that names another module's schema is planned for phase 2.
 
 **Decision A2: cells.** A cell is a complete copy of the stack with its own database. Each tenant belongs to one cell and no request crosses cells. Version 1 runs one cell, but the tenant directory stores the cell from the first migration.
 
@@ -113,7 +113,7 @@ stock.hold_line(tenant_id, hold_id, variant_id, location_id, quantity, bulk)
 To reserve `q` units:
 
 1. **Fast path**, for up to 100 units. Lock `q` free units with `FOR UPDATE SKIP LOCKED` and give them to the hold: all or none.
-2. **Slow path.** Lock the pool row. Add a batch of unit rows if any quantity is waiting, and try again. Otherwise wait for locked units. Only this path may answer "out of stock". Skipped rows are busy, not empty; without this step the last units would be refused wrongly.
+2. **Slow path.** Lock the pool row. Add a batch of unit rows if any quantity is waiting, and try again. Otherwise wait for locked units, and look again if that was in vain, because others may have been freed meanwhile. Only this path may answer "out of stock". Skipped rows are busy, not empty; without this step the last units would be refused wrongly.
 3. **Wholesale quantities**, above 100, are taken from the pool as a number, so ten thousand units do not mean ten thousand rows.
 
 A failed attempt lets go of its locks before waiting for anything. A cart first merges repeated products, then reserves in `(variant_id, location_id)` order. Every operation locks the hold first, then the pool row, then units in order. Together these prevent deadlocks. Claiming a hold happens in the same transaction that records the paid order; it deletes the unit rows, so the table stays small and no counter of sold units becomes a new queue. Expired holds are returned by the worker.

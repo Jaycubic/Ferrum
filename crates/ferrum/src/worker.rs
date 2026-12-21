@@ -10,6 +10,8 @@ const PAUSE: Duration = Duration::from_secs(10);
 const KEEP_RECORDS: Duration = Duration::from_secs(24 * 3600);
 /// Holds returned in one transaction. Small, because buyers wait for their rows.
 const BATCH: u64 = 100;
+/// Records deleted in one transaction.
+const PURGE_BATCH: u64 = 1_000;
 
 /// What one round did, over all tenants.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,10 +69,15 @@ async fn look_after(
             break;
         }
     }
-    let mut tx = db.tenant_tx(scope, "worker.purge").await?;
-    let purged = idempotency::purge(&mut tx, keep_records).await?;
-    tx.commit().await?;
-    done.records_purged += purged;
+    loop {
+        let mut tx = db.tenant_tx(scope, "worker.purge").await?;
+        let purged = idempotency::purge(&mut tx, keep_records, PURGE_BATCH.cast_signed()).await?;
+        tx.commit().await?;
+        done.records_purged += purged;
+        if purged < PURGE_BATCH {
+            break;
+        }
+    }
     Ok(())
 }
 
@@ -128,6 +135,25 @@ mod tests {
         let purged = round(&t.worker, Duration::ZERO).await.unwrap();
         assert_eq!((purged.holds_expired, purged.records_purged), (0, 2));
         assert_eq!(purged.tenants_failed, 0);
+    }
+
+    #[tokio::test]
+    async fn a_backlog_larger_than_one_batch_is_cleared() {
+        let t = test_support::fresh().await;
+        let a = t.tenant("a").await;
+        let mut tx = t.db.tenant_tx(&a, OP).await.unwrap();
+        sqlx::query(
+            "INSERT INTO platform.idempotency (tenant_id, op, key, request_hash)
+             SELECT $1, 'test', 'attempt-' || n, sha256('') FROM generate_series(1, 2500) AS n",
+        )
+        .bind(a.tenant().0)
+        .execute(tx.conn())
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let done = round(&t.worker, Duration::ZERO).await.unwrap();
+        assert_eq!((done.records_purged, done.tenants_failed), (2500, 0));
     }
 
     #[tokio::test]
