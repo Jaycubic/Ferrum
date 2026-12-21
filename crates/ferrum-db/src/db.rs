@@ -9,9 +9,11 @@ use crate::directory;
 use crate::tenant_tx;
 use crate::{Caller, TenantScope, TenantTx};
 
-/// PostgreSQL's codes for "gave up waiting for a lock" and "deadlock detected".
+/// PostgreSQL's codes for "gave up waiting for a lock", "deadlock detected" and
+/// "the statement took too long". A long queue for one row can end in any of them.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 const DEADLOCK: &str = "40P01";
+const QUERY_CANCELED: &str = "57014";
 /// How long a request waits for a connection. Tests wait longer, because the
 /// machine they share may stall. The lock timeout is the same for both, so tests
 /// still notice requests that block each other.
@@ -27,7 +29,7 @@ pub enum DbError {
     #[error("refusing to use database role {0}")]
     UnsafeRole(String),
     /// Another transaction held a needed row for too long, or no connection became
-    /// free. Trying again may work.
+    /// free. Nothing was changed, and trying again may work.
     #[error("another request is using the same data")]
     Busy,
     #[error("database error: {0}")]
@@ -38,7 +40,10 @@ impl From<sqlx::Error> for DbError {
     fn from(error: sqlx::Error) -> Self {
         let code = error.as_database_error().and_then(|e| e.code());
         if matches!(error, sqlx::Error::PoolTimedOut)
-            || matches!(code.as_deref(), Some(LOCK_NOT_AVAILABLE | DEADLOCK))
+            || matches!(
+                code.as_deref(),
+                Some(LOCK_NOT_AVAILABLE | DEADLOCK | QUERY_CANCELED)
+            )
         {
             Self::Busy
         } else {
@@ -110,6 +115,12 @@ impl WorkerDb {
         op: &'static str,
     ) -> Result<TenantTx, DbError> {
         tenant_tx::open(&self.pool, scope, op).await
+    }
+
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
     }
 }
 

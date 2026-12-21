@@ -79,4 +79,36 @@ impl TestDb {
     pub async fn tenant(&self, slug: &str) -> TenantScope {
         TenantScope::for_test(self.owner.create_tenant(slug).await.unwrap())
     }
+
+    /// How many deadlocks PostgreSQL broke in this database. Ends the database's
+    /// connections first, because each reports its count only then.
+    pub async fn deadlocks(self) -> i64 {
+        self.db.pool().close().await;
+        self.worker.pool().close().await;
+        self.owner.pool().close().await;
+        let name = self.app_url.rsplit('/').next().unwrap();
+        let mut admin = PgConnection::connect(&self.admin_url).await.unwrap();
+        for _ in 0..200 {
+            let open: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = $1")
+                    .bind(name)
+                    .fetch_one(&mut admin)
+                    .await
+                    .unwrap();
+            if open == 0 {
+                return sqlx::query_scalar(
+                    "SELECT deadlocks FROM pg_stat_database WHERE datname = $1",
+                )
+                .bind(name)
+                .fetch_one(&mut admin)
+                .await
+                .unwrap();
+            }
+            sqlx::query("SELECT pg_sleep(0.05)")
+                .execute(&mut admin)
+                .await
+                .unwrap();
+        }
+        unreachable!("connections to {name} are still open");
+    }
 }

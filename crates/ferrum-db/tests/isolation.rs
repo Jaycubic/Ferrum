@@ -256,10 +256,27 @@ async fn a_deadlock_is_busy_not_a_failure() {
     );
     let error = first.err().or(second.err()).expect("one of them must lose");
     assert!(matches!(DbError::from(error), DbError::Busy));
+    assert_eq!(t.deadlocks().await, 1);
 }
 
 #[test]
 fn no_free_connection_is_busy() {
     let error = DbError::from(sqlx::Error::PoolTimedOut);
     assert!(matches!(error, DbError::Busy));
+}
+
+#[tokio::test]
+async fn a_statement_that_takes_too_long_is_busy() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+    let mut tx = t.db.tenant_tx(&a, "test").await.unwrap();
+    sqlx::query("SET LOCAL statement_timeout = '50ms'")
+        .execute(tx.conn())
+        .await
+        .unwrap();
+    let error = sqlx::query("SELECT pg_sleep(5)")
+        .execute(tx.conn())
+        .await
+        .unwrap_err();
+    assert!(matches!(DbError::from(error), DbError::Busy));
 }

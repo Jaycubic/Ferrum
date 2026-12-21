@@ -1,6 +1,6 @@
 [package]
 name = "ferrum-stock"
-description = "Stock that cannot be oversold: striped escrow and timed holds."
+description = "Stock that cannot be oversold: unit rows over a pool, and timed holds."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

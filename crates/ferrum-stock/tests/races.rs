@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ferrum_db::test_support::{self, TestDb};
-use ferrum_db::{Db, TenantScope};
+use ferrum_db::{Db, DbError, TenantScope};
 use ferrum_kernel::{HoldId, LocationId, Qty, VariantId};
 use ferrum_stock::{Level, Line, StockError, claim, expire_due, level, receive, release, reserve};
 use proptest::prelude::*;
@@ -30,16 +30,38 @@ async fn stock(t: &TestDb, scope: &TenantScope, qty: u32) -> (VariantId, Locatio
     (v, l)
 }
 
+/// Does the work in a transaction of its own, and again if told to try later, as a
+/// caller would. A deadlock looks the same here, so tests about lock order also
+/// check [`TestDb::deadlocks`].
+macro_rules! with_retry {
+    ($db:expr, $scope:expr, |$tx:ident| $work:expr) => {{
+        let mut attempts = 0;
+        loop {
+            attempts += 1;
+            assert!(attempts <= 30, "still busy after 30 attempts");
+            let Ok(mut open) = $db.tenant_tx($scope, "test").await else {
+                continue;
+            };
+            let $tx = &mut open;
+            match $work.await {
+                Err(StockError::Db(DbError::Busy)) => {}
+                Err(error) => break Err(error),
+                Ok(done) => {
+                    open.commit().await.unwrap();
+                    break Ok(done);
+                }
+            }
+        }
+    }};
+}
+
 async fn buy(
     db: &Db,
     scope: &TenantScope,
     lines: &[Line],
     ttl: Duration,
 ) -> Result<HoldId, StockError> {
-    let mut tx = db.tenant_tx(scope, "test").await.unwrap();
-    let hold = reserve(&mut tx, lines, ttl).await?;
-    tx.commit().await.unwrap();
-    Ok(hold)
+    with_retry!(db, scope, |tx| reserve(tx, lines, ttl))
 }
 
 async fn level_of(db: &Db, scope: &TenantScope, v: VariantId, l: LocationId) -> Level {
@@ -68,6 +90,7 @@ async fn two_hundred_buyers_hundred_units() {
     assert_eq!((won, lost), (100, 100));
     let after = level_of(&t.db, &a, v, l).await;
     assert_eq!((after.available, after.held), (0, 100));
+    assert_eq!(t.deadlocks().await, 0);
 }
 
 /// One buyer holds the last unit in an open transaction. The next must wait for the
@@ -115,13 +138,11 @@ async fn mixed_quantities_do_not_deadlock() {
         let cart = [line(one.0, one.1, qty), line(two.0, two.1, 251 - qty)];
         buyers.spawn(async move {
             let hold = buy(&db, &a, &cart, TTL).await.unwrap();
-            let mut tx = db.tenant_tx(&a, "test").await.unwrap();
             if i % 3 == 0 {
-                claim(&mut tx, hold).await.unwrap();
+                with_retry!(db, &a, |tx| claim(tx, hold)).unwrap();
             } else {
-                release(&mut tx, hold).await.unwrap();
+                with_retry!(db, &a, |tx| release(tx, hold)).unwrap();
             }
-            tx.commit().await.unwrap();
             if i % 3 == 0 { i64::from(qty) } else { 0 }
         });
     }
@@ -129,6 +150,7 @@ async fn mixed_quantities_do_not_deadlock() {
     let after = level_of(&t.db, &a, one.0, one.1).await;
     assert_eq!((after.held, after.sold), (0, sold));
     assert_eq!(after.available, 30_000 - sold);
+    assert_eq!(t.deadlocks().await, 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -152,6 +174,7 @@ async fn opposite_carts_do_not_deadlock() {
     for (v, l) in [one, two] {
         assert_eq!(level_of(&t.db, &a, v, l).await.held, 200);
     }
+    assert_eq!(t.deadlocks().await, 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -167,12 +190,8 @@ async fn claim_and_expiry_have_one_winner() {
         claims.spawn(async move {
             // Spread around the moment each hold expires.
             tokio::time::sleep(Duration::from_millis(375 + i)).await;
-            let mut tx = db.tenant_tx(&a, "test").await.unwrap();
-            match claim(&mut tx, hold).await {
-                Ok(()) => {
-                    tx.commit().await.unwrap();
-                    2
-                }
+            match with_retry!(db, &a, |tx| claim(tx, hold)) {
+                Ok(()) => 2,
                 Err(StockError::HoldExpired) => 0,
                 Err(other) => panic!("{other:?}"),
             }
@@ -199,6 +218,7 @@ async fn claim_and_expiry_have_one_winner() {
     assert_eq!(after.sold, claimed);
     assert_eq!(after.held, 0);
     assert_eq!(after.sold + after.available, after.received);
+    assert_eq!(t.deadlocks().await, 0);
 }
 
 #[derive(Clone, Debug)]
