@@ -1,0 +1,12 @@
+/target
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/.superpowers/
+.claude/
+.DS_Store
+Thumbs.db

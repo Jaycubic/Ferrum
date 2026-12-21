@@ -1,0 +1,277 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en" data-tenant="ferrum" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ferrum interface preview</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..700&family=Anek+Devanagari:wght@400;600&display=swap">
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{box-sizing:border-box}
+:root{accent-color:var(--fe-accent)}
+body{margin:0;background:var(--fe-bg);color:var(--fe-ink);font:400 var(--fe-text-md)/1.5 var(--fe-font)}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}
+ul{list-style:none}
+h1,h2,h3{line-height:1.2;font-weight:600;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--fe-accent)}
+:focus-visible{outline:3px solid var(--fe-focus);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.soft{color:var(--fe-ink-soft)}
+.small{font-size:var(--fe-text-sm)}
+.wrap{max-width:var(--fe-page);margin:0 auto;padding:0 var(--fe-4)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* preview controls, not part of the product */
+.stage{background:#16202b;color:#e8edf2}
+.stage .wrap{display:flex;flex-wrap:wrap;gap:var(--fe-2) var(--fe-6);align-items:center;padding-block:var(--fe-2)}
+.stage select,.stage button{background:#24313e;color:#e8edf2;border:1px solid #7f8d9b;border-radius:6px;min-height:36px;padding:0 var(--fe-3)}
+.stage button[aria-pressed=true]{background:#e8edf2;color:#16202b}
+.stage :focus-visible{outline-color:#82bce4}
+.seg{display:flex;gap:var(--fe-1)}
+
+.btn{min-height:var(--fe-control);padding:0 var(--fe-4);border-radius:var(--fe-radius);border:1px solid var(--fe-line-strong);background:var(--fe-surface);cursor:pointer;font-weight:600;transition:background var(--fe-ease)}
+.btn:hover{background:var(--fe-sunken)}
+.btn.primary{background:var(--fe-accent);border-color:var(--fe-accent);color:var(--fe-on-accent)}
+.btn.primary:hover{background:var(--fe-accent-strong)}
+.field{min-height:var(--fe-control);padding:0 var(--fe-3);border:1px solid var(--fe-line-strong);border-radius:var(--fe-radius);background:var(--fe-surface);width:100%}
+.card{background:var(--fe-surface);border:1px solid var(--fe-line);border-radius:var(--fe-radius)}
+.tag{display:inline-block;padding:0 var(--fe-2);border-radius:calc(var(--fe-radius)/2);font-size:var(--fe-text-sm);font-weight:600;white-space:nowrap}
+.tag.ok{background:var(--fe-success-soft);color:var(--fe-success)}
+.tag.wait{background:var(--fe-notice-soft);color:var(--fe-notice)}
+.tag.bad{background:var(--fe-danger-soft);color:var(--fe-danger)}
+
+/* The proof line: Ferrum's signature. Same anatomy in every tenant. */
+.proof{border-left:3px solid var(--fe-accent);background:var(--fe-accent-soft);font-size:var(--fe-text-sm)}
+.proof summary{cursor:pointer;padding:var(--fe-2) var(--fe-3);font-weight:600;color:var(--fe-accent)}
+.proof dl{display:grid;grid-template-columns:1fr auto;row-gap:var(--fe-1);padding:0 var(--fe-3) var(--fe-3)}
+.proof dd{text-align:right}
+.proof .sum{border-top:1px solid var(--fe-line-strong);padding-top:var(--fe-1);font-weight:600}
+.proof p{padding:0 var(--fe-3) var(--fe-3);color:var(--fe-ink)}
+
+/* Store */
+.top{background:var(--fe-surface);border-bottom:1px solid var(--fe-line)}
+.top .bar{display:grid;grid-template-columns:auto 1fr auto;gap:var(--fe-6);align-items:center;padding-block:var(--fe-3)}
+.brand{font-size:var(--fe-text-lg);font-weight:700;font-stretch:112%;color:var(--fe-accent)}
+.search{display:flex}
+.search .field{border-radius:var(--fe-radius) 0 0 var(--fe-radius);min-width:0}
+.search .btn{border-radius:0 var(--fe-radius) var(--fe-radius) 0}
+.cats{display:flex;scrollbar-width:thin;gap:var(--fe-6);overflow-x:auto;padding-block:var(--fe-2)}
+.cats a{color:var(--fe-ink);text-decoration:none;white-space:nowrap;padding-block:var(--fe-1);border-bottom:2px solid transparent}
+.cats a[aria-current]{border-color:var(--fe-accent);font-weight:600}
+.product{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(17rem,22rem);gap:var(--fe-8);padding-block:var(--fe-8)}
+.shot{background:var(--fe-surface);border:1px solid var(--fe-line);border-radius:var(--fe-radius);display:grid;place-items:center;aspect-ratio:5/4}
+.shot svg{width:78%;height:auto}
+.product h1{font-size:var(--fe-text-xl);margin-bottom:var(--fe-2)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:var(--fe-2) var(--fe-4);margin-top:var(--fe-6)}
+.facts dt{color:var(--fe-ink-soft)}
+.buy{padding:var(--fe-4);display:grid;gap:var(--fe-4);align-content:start;align-self:start}
+.price{font-size:var(--fe-text-2xl);font-weight:600;line-height:1.1;font-stretch:88%}
+.sizes{display:flex;flex-wrap:wrap;gap:var(--fe-2);border:0;margin:var(--fe-6) 0 0;padding:0}
+.sizes legend{font-weight:600;margin-bottom:var(--fe-2)}
+.sizes label{border:1px solid var(--fe-line-strong);border-radius:var(--fe-radius);min-height:var(--fe-control);padding:var(--fe-2) var(--fe-3);cursor:pointer;background:var(--fe-surface)}
+.sizes label:has(:checked){border-color:var(--fe-accent);background:var(--fe-accent-soft);box-shadow:inset 0 0 0 1px var(--fe-accent)}
+.sizes label:has(:focus-visible){outline:3px solid var(--fe-focus);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:var(--fe-4);padding-block:var(--fe-4) var(--fe-12)}
+.item{padding:var(--fe-3);display:grid;gap:var(--fe-1);align-content:start}
+.item svg{width:100%;background:var(--fe-sunken);border-radius:calc(var(--fe-radius)/2)}
+.item a{color:var(--fe-ink);font-weight:600;text-decoration-thickness:1px;text-underline-offset:3px}
+.pan{fill:var(--fe-ink)}.rim{fill:none;stroke:var(--fe-ink-soft);stroke-width:3}
+
+/* Workspaces */
+.work{display:grid;grid-template-columns:13rem minmax(0,1fr);min-height:80vh}
+.side{background:var(--fe-surface);border-right:1px solid var(--fe-line);padding:var(--fe-4) var(--fe-2)}
+.side a{display:flex;justify-content:space-between;padding:var(--fe-2) var(--fe-3);border-radius:var(--fe-radius);color:var(--fe-ink);text-decoration:none}
+.side a:hover{background:var(--fe-sunken)}
+.side a[aria-current]{background:var(--fe-accent-soft);color:var(--fe-accent);font-weight:600}
+.main{padding:var(--fe-6);display:grid;gap:var(--fe-6);align-content:start;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:var(--fe-3);justify-content:space-between;align-items:center}
+.head h1{font-size:var(--fe-text-xl)}
+.todo{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:0;overflow:hidden}
+.todo li{padding:var(--fe-3) var(--fe-4);border-right:1px solid var(--fe-line)}
+.todo li:last-child{border-right:0}
+.todo b{font-size:var(--fe-text-lg)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:44rem}
+th{font-size:var(--fe-text-sm);color:var(--fe-ink-soft);font-weight:600;text-align:left;background:var(--fe-sunken)}
+th,td{padding:var(--fe-2) var(--fe-3);border-bottom:1px solid var(--fe-line)}
+tbody tr:hover{background:var(--fe-sunken)}
+.r{text-align:right}
+.step{display:inline-flex;border:1px solid var(--fe-line-strong);border-radius:var(--fe-radius);overflow:hidden}
+.step button{width:36px;min-height:36px;border:0;background:var(--fe-surface);cursor:pointer}
+.step button:hover{background:var(--fe-sunken)}
+.step input{width:4.5rem;border:0;border-inline:1px solid var(--fe-line);text-align:center;background:var(--fe-surface)}
+.trade{display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:var(--fe-6);align-items:start}
+.panel{padding:var(--fe-4);display:grid;gap:var(--fe-3)}
+textarea.field{padding:var(--fe-2) var(--fe-3);min-height:6.5rem;resize:vertical}
+.tot{display:grid;grid-template-columns:1fr auto;gap:var(--fe-2)}
+.tot dd{text-align:right}
+.big{font-size:var(--fe-text-lg);font-weight:600}
+
+@media (max-width:70rem){.product{grid-template-columns:1fr 1fr}.buy{grid-column:1/-1}.trade{grid-template-columns:1fr}}
+@media (max-width:48rem){
+  .top .bar{grid-template-columns:1fr auto}.search{grid-column:1/-1;order:3}
+  .product{grid-template-columns:minmax(0,1fr);gap:var(--fe-4);padding-block:var(--fe-4)}
+  .work{grid-template-columns:minmax(0,1fr)}.side{border-right:0;border-bottom:1px solid var(--fe-line);padding:var(--fe-2)}
+  .side ul{display:flex;overflow-x:auto}.side a{white-space:nowrap;gap:var(--fe-2)}
+  .main{padding:var(--fe-4)}
+  /* wholesale lines stack, so quantity and price are never off-screen */
+  #trade table{min-width:0}#trade thead{display:none}#trade tbody,#trade td{display:block}
+  #trade tr{display:grid;grid-template-columns:1fr auto;gap:var(--fe-2);padding:var(--fe-3);border-bottom:1px solid var(--fe-line)}
+  #trade td{padding:0;border:0}
+  #trade td:nth-child(2)::after{content:" in stock"}#trade td:nth-child(4)::after{content:" each"}
+  #trade td:nth-child(3){grid-row:span 2}#trade td:nth-child(5){font-weight:600}
+  .step button,.step input{min-height:44px}.step button{width:44px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="stage"><div class="wrap small">
+  <span>Design preview. Shop, orders and prices are invented.</span>
+  <div class="seg" role="group" aria-label="Workspace">
+    <button type="button" data-view="store" aria-pressed="true">Store</button>
+    <button type="button" data-view="desk" aria-pressed="false">Desk</button>
+    <button type="button" data-view="trade" aria-pressed="false">Trade</button>
+  </div>
+  <label>Tenant <select id="tenant"><option value="ferrum">Ferrum default</option><option value="terra">Terra</option><option value="vana">Vana</option></select></label>
+  <button type="button" id="mode" aria-pressed="false">Dark</button>
+</div></div>
+
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+  <symbol id="tawa" viewBox="0 0 400 260"><ellipse class="pan" cx="165" cy="130" rx="135" ry="92"/><ellipse class="rim" cx="165" cy="124" rx="116" ry="76"/><rect class="pan" x="288" y="117" width="100" height="24" rx="12"/></symbol>
+  <symbol id="kadai" viewBox="0 0 400 260"><path class="pan" d="M70 96h260c0 84-56 126-130 126S70 180 70 96Z"/><ellipse class="rim" cx="200" cy="98" rx="124" ry="24"/><path class="rim" style="stroke-width:12" d="M70 104c-34-4-34 38 6 34M330 104c34-4 34 38-6 34"/></symbol>
+  <symbol id="grill" viewBox="0 0 400 260"><rect class="pan" x="60" y="50" width="210" height="160" rx="18"/><path class="rim" d="M95 72v116M130 72v116M165 72v116M200 72v116M235 72v116"/><rect class="pan" x="262" y="118" width="116" height="24" rx="12"/></symbol>
+  <symbol id="pot" viewBox="0 0 400 260"><path class="pan" d="M95 100h210v82a34 34 0 0 1-34 34H129a34 34 0 0 1-34-34ZM85 78h230v16H85zM182 54h36v20h-36z"/><path class="rim" style="stroke-width:12" d="M95 124H68v30h27M305 124h27v30h-27"/></symbol>
+</defs></svg>
+
+<!-- STORE -->
+<div id="store">
+  <header class="top"><div class="wrap bar">
+    <span class="brand">Lohar Kitchen</span>
+    <form class="search" role="search" onsubmit="return false"><label class="sr" for="q">Search products</label><input id="q" class="field" type="search" placeholder="Search cookware, or paste a product code"><button class="btn primary">Search</button></form>
+    <button class="btn" type="button">Cart <span class="num" id="count">(0)</span></button>
+  </div>
+  <nav class="wrap cats" aria-label="Categories"><a href="#store" aria-current="page">Tawas</a><a href="#store">Kadais</a><a href="#store">Grill pans</a><a href="#store">Dutch ovens</a><a href="#store">Care and seasoning</a><a href="#store">Track an order</a></nav></header>
+  <main class="wrap">
+    <div class="product">
+      <div class="shot"><svg role="img" aria-label="Round flat cast iron tawa with a long handle"><use href="#tawa"/></svg></div>
+      <div>
+        <h1>Cast iron dosa tawa, pre-seasoned</h1>
+        <p class="small"><a href="#store">4.6 out of 5, 312 verified buyers</a></p>
+        <p style="margin-top:var(--fe-4);max-width:58ch">A flat, heavy tawa that holds heat for even dosas and rotis. Works on gas and induction.</p>
+        <fieldset class="sizes"><legend>Size</legend>
+          <label><input type="radio" name="s" checked> 28 cm</label><label><input type="radio" name="s"> 30 cm</label><label><input type="radio" name="s"> 33 cm</label></fieldset>
+        <dl class="facts small"><dt>Made in</dt><dd>India</dd><dt>Sold by</dt><dd>Lohar Kitchen, Pune</dd><dt>Weight</dt><dd>2.4 kg</dd><dt>Returns</dt><dd>10 days, we collect it</dd></dl>
+      </div>
+      <aside class="card buy" aria-label="Buy">
+        <div><p class="price num">₹1,349</p><p class="small soft">Lowest price in the past 30 days: <span class="num">₹1,499</span></p></div>
+        <details class="proof" open><summary>Why this price</summary>
+          <dl class="num"><dt>List price</dt><dd>₹1,499</dd><dt>December offer, ends 31 Dec</dt><dd>−₹150</dd><dt>Delivery to 411001</dt><dd>₹0</dd><dt class="sum">You pay, GST included</dt><dd class="sum">₹1,349</dd></dl></details>
+        <div><p><b>Arrives Wednesday, 24 December</b></p><p class="small soft">Order within 3 h 20 min. Date from the courier.</p></div>
+        <div><p><span class="tag ok">In stock</span> <span class="small soft">Counted 2 minutes ago, Pune</span></p></div>
+        <button class="btn primary" type="button" id="add">Add to cart</button>
+        <p class="small soft" id="added" role="status">Pay by UPI, card or cash on delivery. No account needed.</p>
+      </aside>
+    </div>
+    <h2>Bought by people with this tawa</h2>
+    <div class="grid">
+      <article class="card item"><svg viewBox="0 0 400 260" aria-hidden="true"><use href="#kadai"/></svg><a href="#store">Deep kadai, 3 litre</a><span class="num"><b>₹1,890</b></span><span class="small soft">Arrives Wed, 24 Dec</span></article>
+      <article class="card item"><svg viewBox="0 0 400 260" aria-hidden="true"><use href="#grill"/></svg><a href="#store">Ridged grill pan, 26 cm</a><span class="num"><b>₹1,640</b></span><span class="small soft">Arrives Fri, 26 Dec</span></article>
+      <article class="card item"><svg viewBox="0 0 400 260" aria-hidden="true"><use href="#pot"/></svg><a href="#store">Dutch oven, 5 litre</a><span class="num"><b>₹4,250</b></span><span class="small soft">Arrives Wed, 24 Dec</span></article>
+      <article class="card item"><svg viewBox="0 0 400 260" aria-hidden="true"><use href="#tawa"/></svg><a href="#store">Roti tawa, pack of 2</a><span class="num"><b>₹1,798</b> <span class="small soft">₹899 each</span></span><span class="small soft">Arrives Wed, 24 Dec</span></article>
+    </div>
+  </main>
+</div>
+
+<!-- DESK -->
+<div id="desk" hidden data-density="compact"><div class="work">
+  <nav class="side" aria-label="Desk"><ul><li><a href="#desk" aria-current="page">Orders <span class="num">18</span></a></li><li><a href="#desk">Products</a></li><li><a href="#desk">Stock</a></li><li><a href="#desk">Prices</a></li><li><a href="#desk">Customers</a></li><li><a href="#desk">Trade accounts <span class="num">2</span></a></li><li><a href="#desk">Reports</a></li><li><a href="#desk">Compliance</a></li><li><a href="#desk">Settings</a></li></ul></nav>
+  <main class="main">
+    <div class="head"><h1>Orders</h1><div class="seg"><button class="btn">Export</button><button class="btn primary">Create order</button></div></div>
+    <ul class="card todo"><li><b class="num">11</b> to pack today</li><li><b class="num">2</b> paid, stock short</li><li><b class="num">3</b> returns to inspect</li><li><b class="num">2</b> trade approvals</li></ul>
+    <div class="card scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Placed</th><th>State</th><th>Ship by</th><th class="r">Total</th></tr></thead><tbody class="num">
+      <tr><td><a href="#desk">LK-20418</a></td><td>Asha R.</td><td>Today, 11:42</td><td><span class="tag wait">To pack</span></td><td>Today, 17:00</td><td class="r">₹1,349</td></tr>
+      <tr><td><a href="#desk">LK-20417</a></td><td>Hotel Sahyadri <span class="small soft">Trade</span></td><td>Today, 11:20</td><td><span class="tag wait">Approve</span></td><td>23 Dec</td><td class="r">₹68,400</td></tr>
+      <tr><td><a href="#desk">LK-20416</a></td><td>Imran S.</td><td>Today, 10:58</td><td><span class="tag bad">Stock short</span></td><td>Today, 17:00</td><td class="r">₹4,250</td></tr>
+      <tr><td><a href="#desk">LK-20415</a></td><td>Meera P.</td><td>Today, 10:31</td><td><span class="tag ok">Sent</span></td><td>Done</td><td class="r">₹3,239</td></tr>
+      <tr><td><a href="#desk">LK-20414</a></td><td>Joseph D.</td><td>Today, 09:47</td><td><span class="tag ok">Sent</span></td><td>Done</td><td class="r">₹1,798</td></tr></tbody></table></div>
+    <details class="proof"><summary>Journal sealed at 11:45. 20,418 orders, nothing altered</summary><p>Every order and price change is sealed in sequence. Download the proof to check it without Ferrum.</p></details>
+  </main></div></div>
+
+<!-- TRADE -->
+<div id="trade" hidden data-density="compact"><div class="work">
+  <nav class="side" aria-label="Trade"><ul><li><a href="#trade" aria-current="page">Quick order</a></li><li><a href="#trade">Past orders</a></li><li><a href="#trade">Saved lists</a></li><li><a href="#trade">Approvals</a></li><li><a href="#trade">Invoices</a></li><li><a href="#trade">Team</a></li></ul></nav>
+  <main class="main">
+    <div class="head"><div><h1>Quick order</h1><p class="soft">Hotel Sahyadri, contract prices valid to 31 March 2027</p></div><button class="btn" type="button" id="again">Repeat last order</button></div>
+    <div class="trade">
+      <div class="card scroll"><table><thead><tr><th>Product</th><th class="r">In stock</th><th>Quantity</th><th class="r">Your price</th><th class="r">Line total</th></tr></thead><tbody id="lines" class="num"></tbody></table></div>
+      <div style="display:grid;gap:var(--fe-4)">
+        <section class="card panel"><label for="paste"><b>Paste a list</b></label><p class="small soft">One product per line: code, then quantity.</p>
+          <textarea id="paste" class="field num" placeholder="TAWA-28 60&#10;KADAI-3L 24"></textarea><button class="btn" type="button" id="apply">Add to order</button><p class="small" id="msg" role="status"></p></section>
+        <section class="card panel"><dl class="tot num"><dt>Goods</dt><dd id="goods"></dd><dt>Freight</dt><dd>₹0</dd><dt class="big">Order total</dt><dd class="big" id="total"></dd></dl>
+          <details class="proof"><summary>Why these prices</summary><p id="why"></p></details>
+          <p class="small" id="limit"></p><button class="btn primary" type="button">Send order</button></section>
+      </div>
+    </div>
+  </main></div></div>
+
+<script>
+const $ = (s) => document.querySelector(s), root = document.documentElement;
+const inr = (n) => "₹" + n.toLocaleString("en-IN");
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => {
+  for (const o of document.querySelectorAll("[data-view]")) { const on = o === b; o.setAttribute("aria-pressed", on); $("#" + o.dataset.view).hidden = !on; }
+};
+$("#tenant").onchange = (e) => (root.dataset.tenant = e.target.value);
+$("#mode").onclick = (e) => { const d = root.dataset.mode !== "dark"; root.dataset.mode = d ? "dark" : "light"; e.currentTarget.setAttribute("aria-pressed", d); };
+let cart = 0;
+$("#add").onclick = () => { $("#count").textContent = `(${++cart})`; $("#added").textContent = "Added. Held for you once you start payment."; };
+
+// Trade: contract price with quantity tiers and pack sizes
+const goods = [
+  { code: "TAWA-28", name: "Dosa tawa, 28 cm", pack: 6, stock: 420, qty: 30, tiers: [[1, 1080], [24, 1020], [60, 960]] },
+  { code: "KADAI-3L", name: "Deep kadai, 3 litre", pack: 4, stock: 96, qty: 12, tiers: [[1, 1510], [24, 1430]] },
+  { code: "GRILL-26", name: "Grill pan, 26 cm", pack: 4, stock: 60, qty: 0, tiers: [[1, 1310], [20, 1240]] },
+  { code: "DUTCH-5L", name: "Dutch oven, 5 litre", pack: 2, stock: 18, qty: 4, tiers: [[1, 3400], [10, 3250]] },
+];
+const LIMIT = 100000;
+const unit = (g) => g.tiers.filter(([from]) => g.qty >= from || from === 1).at(-1)[1];
+const next = (g) => g.tiers.find(([from]) => from > Math.max(g.qty, 1));
+const fit = (g, n) => Math.max(0, Math.min(Math.ceil(n / g.pack) * g.pack, Math.floor(g.stock / g.pack) * g.pack));
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const rows = goods.map((g) => {
+  const input = el("input", { inputMode: "numeric", ariaLabel: `Quantity of ${g.name}` });
+  const price = el("td", { className: "r" }), line = el("td", { className: "r" }), hint = el("div", { className: "small soft" });
+  const set = (n) => { g.qty = fit(g, n); draw(); };
+  input.onchange = () => set(parseInt(input.value, 10) || 0);
+  const bump = (d, label) => el("button", { type: "button", textContent: d > 0 ? "+" : "−", ariaLabel: `${label} ${g.name}`, onclick: () => set(g.qty + d * g.pack) });
+  $("#lines").append(el("tr", {}, el("td", {}, el("b", { textContent: g.name }), el("div", { className: "small soft", textContent: `${g.code}, packs of ${g.pack}` })),
+    el("td", { className: "r", textContent: g.stock }), el("td", {}, el("span", { className: "step" }, bump(-1, "Fewer"), input, bump(1, "More")), hint), price, line));
+  return () => { const n = next(g); input.value = g.qty; price.textContent = inr(unit(g)); line.textContent = inr(unit(g) * g.qty);
+    hint.textContent = n && n[0] <= g.stock ? `${inr(n[1])} each from ${n[0]}` : g.qty ? "Best contract price" : ""; };
+});
+function draw() {
+  rows.forEach((r) => r());
+  const sum = goods.reduce((s, g) => s + unit(g) * g.qty, 0);
+  $("#goods").textContent = $("#total").textContent = inr(sum);
+  $("#why").textContent = goods.filter((g) => g.qty).map((g) => `${g.code}: contract tier for ${g.qty} units, ${inr(unit(g))} each.`).join(" ") || "Add a product to see its price steps.";
+  $("#limit").textContent = sum > LIMIT ? `Above your ${inr(LIMIT)} limit. This order goes to your manager for approval.` : `Within your ${inr(LIMIT)} limit. No approval needed.`;
+}
+$("#apply").onclick = () => {
+  const bad = [], changed = []; let ok = 0;
+  for (const row of $("#paste").value.split("\n").map((s) => s.trim()).filter(Boolean)) {
+    const [code, n] = row.split(/[\s,;]+/), g = goods.find((x) => x.code === code.toUpperCase());
+    if (!g || !/^\d+$/.test(n ?? "") || +n === 0) { bad.push(row); continue; }
+    g.qty = fit(g, +n); ok++; if (g.qty !== +n) changed.push(`${g.code} set to ${g.qty} to fit packs and stock`);
+  }
+  draw();
+  $("#msg").textContent = [ok && `${ok} added.`, changed.length && changed.join(". ") + ".", bad.length && `Not recognised: ${bad.join("; ")}.`].filter(Boolean).join(" ") || "Paste at least one line.";
+};
+$("#again").onclick = () => { [60, 24, 8, 4].forEach((q, i) => (goods[i].qty = q)); draw(); $("#msg").textContent = "Last order loaded at today's contract prices."; };
+draw();
+</script>
+</body>
+</html>

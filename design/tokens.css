@@ -1,0 +1,101 @@
+/* Ferrum design tokens. SPDX-License-Identifier: Apache-2.0
+   Colours are named after iron pigments. Components use only the role tokens
+   (--fe-*), never a pigment or a hex value. */
+
+:root {
+  /* Roles, light */
+  --fe-bg: #f3f5f7;
+  --fe-surface: #ffffff;
+  --fe-sunken: #e9edf1;
+  --fe-line: #cfd6dd;
+  --fe-line-strong: #76828f;
+  --fe-ink: #16202b; /* iron-gall ink */
+  --fe-ink-soft: #4c5966;
+  --fe-accent: #0b4a7a; /* Prussian blue */
+  --fe-accent-strong: #003153;
+  --fe-accent-soft: #e2edf6;
+  --fe-on-accent: #ffffff;
+  --fe-danger: #9b2d1f; /* red oxide */
+  --fe-danger-soft: #f9e7e3;
+  --fe-notice: #7a5200; /* yellow ochre, darkened for text */
+  --fe-notice-soft: #fbf0d8;
+  --fe-success: #2f6248; /* green earth */
+  --fe-success-soft: #e2f0e8;
+  --fe-focus: #0b4a7a;
+
+  /* Type: Anek covers Latin, Devanagari and eight more Indian scripts */
+  --fe-font: "Anek Latin", "Anek Devanagari", system-ui, sans-serif;
+  --fe-text-sm: 0.875rem;
+  --fe-text-md: 1rem;
+  --fe-text-lg: 1.25rem;
+  --fe-text-xl: 1.75rem;
+  --fe-text-2xl: 2.5rem;
+
+  /* Space: 4px base */
+  --fe-1: 0.25rem;
+  --fe-2: 0.5rem;
+  --fe-3: 0.75rem;
+  --fe-4: 1rem;
+  --fe-6: 1.5rem;
+  --fe-8: 2rem;
+  --fe-12: 3rem;
+
+  --fe-radius: 6px;
+  --fe-control: 44px; /* minimum target in Store */
+  --fe-page: 90rem;
+  --fe-ease: 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-mode="dark"] {
+  --fe-bg: #0f161d;
+  --fe-surface: #18222c;
+  --fe-sunken: #121b23;
+  --fe-line: #33414e;
+  --fe-line-strong: #7f8d9b;
+  --fe-ink: #e8edf2;
+  --fe-ink-soft: #a9b6c2;
+  --fe-accent: #82bce4;
+  --fe-accent-strong: #a9d2ef;
+  --fe-accent-soft: #1d3446;
+  --fe-on-accent: #0f161d;
+  --fe-danger: #f0a090;
+  --fe-danger-soft: #40221d;
+  --fe-notice: #e6bd6a;
+  --fe-notice-soft: #3a2f18;
+  --fe-success: #8fcbaa;
+  --fe-success-soft: #1d3529;
+  --fe-focus: #82bce4;
+}
+
+/* Desk and Trade show more rows at once; Store stays roomy. */
+[data-density="compact"] {
+  --fe-control: 36px;
+}
+
+/* Example tenants: what a brand may change, and nothing else. */
+[data-tenant="terra"] {
+  --fe-accent: #7a3414;
+  --fe-accent-strong: #5a240c;
+  --fe-accent-soft: #f7e9e1;
+  --fe-focus: #7a3414;
+  --fe-radius: 14px;
+}
+[data-tenant="terra"][data-mode="dark"] {
+  --fe-accent: #eeaa85;
+  --fe-accent-strong: #f6c8ae;
+  --fe-accent-soft: #42291c;
+  --fe-focus: #eeaa85;
+}
+[data-tenant="vana"] {
+  --fe-accent: #1f5a3a;
+  --fe-accent-strong: #133d27;
+  --fe-accent-soft: #e2f1e8;
+  --fe-focus: #1f5a3a;
+  --fe-radius: 0px;
+}
+[data-tenant="vana"][data-mode="dark"] {
+  --fe-accent: #8fd0ab;
+  --fe-accent-strong: #b4e2c8;
+  --fe-accent-soft: #1a3827;
+  --fe-focus: #8fd0ab;
+}
