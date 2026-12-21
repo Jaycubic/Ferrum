@@ -220,6 +220,8 @@ pub async fn purge(tx: &mut TenantTx, older_than: Duration) -> Result<u64, DbErr
 
 ### Task 4: Striped stock escrow
 
+> Replaced in Task 5, after the benchmark: see [the result](../research/stock-benchmark.md) and section 5 of the architecture.
+
 **Files:** Create `crates/ferrum-stock/**` and `0003_stock.sql`. Test: `crates/ferrum-stock/tests/{escrow,races}.rs`.
 
 **Interfaces — Consumes:** `TenantTx`, `Qty`, ids. **Produces:**
