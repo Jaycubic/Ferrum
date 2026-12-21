@@ -1,0 +1,5 @@
+error[E0451]: field `tenant` of struct `TenantScope` is private
+ --> tests/ui/forge_scope.rs:8:32
+  |
+8 |     let _scope = TenantScope { tenant };
+  |                                ^^^^^^ private field
