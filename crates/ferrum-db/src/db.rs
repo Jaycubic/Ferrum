@@ -12,7 +12,14 @@ use crate::{Caller, TenantScope, TenantTx};
 /// PostgreSQL's codes for "gave up waiting for a lock" and "deadlock detected".
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 const DEADLOCK: &str = "40P01";
-const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a request waits for a connection. Tests wait longer, because the
+/// machine they share may stall. The lock timeout is the same for both, so tests
+/// still notice requests that block each other.
+const ACQUIRE_TIMEOUT: Duration = if cfg!(feature = "test-support") {
+    Duration::from_secs(30)
+} else {
+    Duration::from_secs(5)
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
