@@ -70,23 +70,65 @@ async fn two_hundred_buyers_hundred_units() {
     assert_eq!((after.available, after.held), (0, 100));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn busy_last_stripe_is_not_empty() {
-    let t = test_support::fresh().await;
-    let a = t.tenant("a").await;
-    let (v, l) = stock(&t, &a, 1).await;
-
-    let mut first = t.db.tenant_tx(&a, "test").await.unwrap();
-    reserve(&mut first, &[line(v, l, 1)], TTL).await.unwrap();
+/// One buyer holds the last unit in an open transaction. The next must wait for the
+/// true answer: this one gives the unit back.
+async fn second_buyer_waits(t: &TestDb, a: &TenantScope, v: VariantId, l: LocationId, qty: u32) {
+    let mut first = t.db.tenant_tx(a, "test").await.unwrap();
+    reserve(&mut first, &[line(v, l, qty)], TTL).await.unwrap();
 
     let second = {
         let (db, a) = (t.db.clone(), a.clone());
-        tokio::spawn(async move { buy(&db, &a, &[line(v, l, 1)], TTL).await })
+        tokio::spawn(async move { buy(&db, &a, &[line(v, l, qty)], TTL).await })
     };
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!second.is_finished(), "the second buyer must wait");
     drop(first);
     second.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn busy_last_unit_is_not_empty() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+
+    // Nothing sold yet: the units are still a number in the pool.
+    let (v, l) = stock(&t, &a, 1).await;
+    second_buyer_waits(&t, &a, v, l, 1).await;
+
+    // The units are rows already, and the last ones are locked.
+    let (v, l) = stock(&t, &a, 4).await;
+    buy(&t.db, &a, &[line(v, l, 1)], TTL).await.unwrap();
+    second_buyer_waits(&t, &a, v, l, 3).await;
+}
+
+/// Small and wholesale buyers of one product, with holds given back meanwhile.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mixed_quantities_do_not_deadlock() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+    let one = stock(&t, &a, 30_000).await;
+    let two = stock(&t, &a, 60_000).await;
+    let mut buyers = JoinSet::new();
+    for i in 0..200u32 {
+        let (db, a) = (t.db.clone(), a.clone());
+        let qty = [1, 7, 60, 250][i as usize % 4];
+        let cart = [line(one.0, one.1, qty), line(two.0, two.1, 251 - qty)];
+        buyers.spawn(async move {
+            let hold = buy(&db, &a, &cart, TTL).await.unwrap();
+            let mut tx = db.tenant_tx(&a, "test").await.unwrap();
+            if i % 3 == 0 {
+                claim(&mut tx, hold).await.unwrap();
+            } else {
+                release(&mut tx, hold).await.unwrap();
+            }
+            tx.commit().await.unwrap();
+            if i % 3 == 0 { i64::from(qty) } else { 0 }
+        });
+    }
+    let sold: i64 = buyers.join_all().await.iter().sum();
+    let after = level_of(&t.db, &a, one.0, one.1).await;
+    assert_eq!((after.held, after.sold), (0, sold));
+    assert_eq!(after.available, 30_000 - sold);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -186,8 +228,12 @@ struct ModelHold {
 
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
-        2 => (0usize..3, 1u32..40).prop_map(|(p, q)| Op::Receive(p, q)),
-        4 => (prop::collection::vec((0usize..3, 1u32..12), 1..4), prop::bool::weighted(0.3))
+        2 => (0usize..3, prop_oneof![1u32..40, 1u32..1_500])
+            .prop_map(|(p, q)| Op::Receive(p, q)),
+        4 => (
+            prop::collection::vec((0usize..3, prop_oneof![3 => 1u32..12, 1 => 1u32..400]), 1..4),
+            prop::bool::weighted(0.3),
+        )
             .prop_map(|(lines, late)| Op::Reserve(lines, late)),
         2 => (0usize..20).prop_map(Op::Claim),
         2 => (0usize..20).prop_map(Op::Release),

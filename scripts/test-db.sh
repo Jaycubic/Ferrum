@@ -17,9 +17,19 @@ if "$engine" container inspect "$name" >/dev/null 2>&1; then
 fi
 
 # The database holds only test data, so it skips fsync.
-# FERRUM_TEST_DURABLE=1 keeps normal durability, for benchmarks.
 settings=(-c max_connections=300)
-if [ "${FERRUM_TEST_DURABLE:-0}" != 1 ]; then
+network=(-p 127.0.0.1::5432)
+cpus=2
+port=5432
+# FERRUM_TEST_BENCH=1 is for benchmarks. It keeps normal durability, allows more
+# CPU, and listens on the host's loopback address directly, because the port
+# proxy of a rootless container would become the thing that is measured.
+if [ "${FERRUM_TEST_BENCH:-0}" = 1 ]; then
+    cpus=6
+    port=54329
+    network=(--network host)
+    settings+=(-c listen_addresses=127.0.0.1 -c "port=$port")
+else
     settings+=(-c fsync=off -c synchronous_commit=off -c full_page_writes=off)
 fi
 
@@ -27,14 +37,15 @@ stop() { "$engine" stop -t 5 "$name" >/dev/null 2>&1 || true; }
 trap stop EXIT
 
 # --rm: the container and its data go away when it stops.
-"$engine" run -d --rm --name "$name" --cpus 2 --memory 1g \
-    -e POSTGRES_PASSWORD=ferrum-test -p 127.0.0.1::5432 \
+"$engine" run -d --rm --name "$name" --cpus "$cpus" --memory 1g \
+    -e POSTGRES_PASSWORD=ferrum-test \
+    -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 "${network[@]}" \
     docker.io/library/postgres:18 "${settings[@]}" >/dev/null
 
 # Asking over TCP skips the temporary server the image runs while it sets up.
 ready=0
 for _ in $(seq 60); do
-    if "$engine" exec "$name" pg_isready -q -h 127.0.0.1 -U postgres; then
+    if "$engine" exec "$name" pg_isready -q -h 127.0.0.1 -p "$port" -U postgres; then
         ready=1
         break
     fi
@@ -46,7 +57,13 @@ if [ "$ready" != 1 ]; then
     exit 1
 fi
 
-address=$("$engine" port "$name" 5432/tcp | head -n 1)
+if [ "$port" = 5432 ]; then
+    address=$("$engine" port "$name" 5432/tcp | head -n 1)
+else
+    address=127.0.0.1:$port
+fi
 export FERRUM_TEST_ADMIN_URL="postgres://postgres:ferrum-test@${address}/postgres"
+# More tests at once than this only wait for the container's CPUs, and time out.
+export RUST_TEST_THREADS=${RUST_TEST_THREADS:-4}
 
 "$@"

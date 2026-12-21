@@ -30,20 +30,7 @@ pub async fn claim(tx: &mut TenantTx, hold: HoldId) -> Result<(), StockError> {
         // Past its time; the worker has yet to return the stock.
         return Err(StockError::HoldExpired);
     }
-    lock_stripes(tx, &[hold.0]).await?;
-    sqlx::query(
-        "UPDATE stock.stripe AS s
-         SET held = s.held - l.quantity, sold = s.sold + l.quantity
-         FROM stock.hold_line AS l
-         WHERE l.tenant_id = $1 AND l.hold_id = $2
-           AND s.tenant_id = l.tenant_id AND s.variant_id = l.variant_id
-           AND s.location_id = l.location_id AND s.stripe_no = l.stripe_no",
-    )
-    .bind(tenant)
-    .bind(hold.0)
-    .execute(tx.conn())
-    .await?;
-    Ok(())
+    settle(tx, &[hold.0], Outcome::Sold).await
 }
 
 /// Gives held stock back. Releasing a hold whose stock is already back changes
@@ -63,7 +50,7 @@ pub async fn release(tx: &mut TenantTx, hold: HoldId) -> Result<(), StockError> 
     .bind(hold.0)
     .execute(tx.conn())
     .await?;
-    give_back(tx, &[hold.0]).await
+    settle(tx, &[hold.0], Outcome::Returned).await
 }
 
 /// Gives back the stock of holds that are past their time, oldest first and at
@@ -91,7 +78,7 @@ pub async fn expire_due(tx: &mut TenantTx, limit: i64) -> Result<u64, StockError
     .fetch_all(tx.conn())
     .await?;
     if !holds.is_empty() {
-        give_back(tx, &holds).await?;
+        settle(tx, &holds, Outcome::Returned).await?;
     }
     Ok(holds.len() as u64)
 }
@@ -120,44 +107,80 @@ async fn lock(tx: &mut TenantTx, hold: HoldId) -> Result<String, StockError> {
     .ok_or(StockError::UnknownHold)
 }
 
-/// Locks every stripe these holds use, in the one order everybody uses.
-async fn lock_stripes(tx: &mut TenantTx, holds: &[Uuid]) -> Result<(), StockError> {
-    let tenant = tx.tenant().0;
-    sqlx::query(
-        "SELECT FROM stock.stripe AS s
-         JOIN (
-             SELECT DISTINCT variant_id, location_id, stripe_no FROM stock.hold_line
-             WHERE tenant_id = $1 AND hold_id = ANY($2)
-         ) AS l USING (variant_id, location_id, stripe_no)
-         WHERE s.tenant_id = $1
-         ORDER BY s.variant_id, s.location_id, s.stripe_no
-         FOR UPDATE OF s",
-    )
-    .bind(tenant)
-    .bind(holds)
-    .execute(tx.conn())
-    .await?;
-    Ok(())
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Sold,
+    Returned,
 }
 
-async fn give_back(tx: &mut TenantTx, holds: &[Uuid]) -> Result<(), StockError> {
-    lock_stripes(tx, holds).await?;
+/// Ends what these holds keep, one product and place at a time, in the lock order
+/// everybody uses. The holds must be locked and no longer `held`.
+async fn settle(tx: &mut TenantTx, holds: &[Uuid], outcome: Outcome) -> Result<(), StockError> {
     let tenant = tx.tenant().0;
-    sqlx::query(
-        "UPDATE stock.stripe AS s
-         SET held = s.held - l.quantity, available = s.available + l.quantity
-         FROM (
-             SELECT variant_id, location_id, stripe_no, sum(quantity)::bigint AS quantity
-             FROM stock.hold_line
-             WHERE tenant_id = $1 AND hold_id = ANY($2)
-             GROUP BY variant_id, location_id, stripe_no
-         ) AS l
-         WHERE s.tenant_id = $1 AND s.variant_id = l.variant_id
-           AND s.location_id = l.location_id AND s.stripe_no = l.stripe_no",
+    let lines: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
+        "SELECT variant_id, location_id, sum(bulk)::bigint FROM stock.hold_line
+         WHERE tenant_id = $1 AND hold_id = ANY($2)
+         GROUP BY variant_id, location_id
+         ORDER BY variant_id, location_id",
     )
     .bind(tenant)
     .bind(holds)
-    .execute(tx.conn())
+    .fetch_all(tx.conn())
     .await?;
+
+    for (variant, location, bulk) in lines {
+        if bulk > 0 {
+            let returned = if outcome == Outcome::Returned {
+                bulk
+            } else {
+                0
+            };
+            sqlx::query(
+                "UPDATE stock.pool
+                 SET bulk_held = bulk_held - $4, waiting = waiting + $5
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3",
+            )
+            .bind(tenant)
+            .bind(variant)
+            .bind(location)
+            .bind(bulk)
+            .bind(returned)
+            .execute(tx.conn())
+            .await?;
+        }
+        let end_units = match outcome {
+            Outcome::Sold => {
+                "WITH mine AS MATERIALIZED (
+                     SELECT unit_no FROM stock.unit
+                     WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                       AND hold_id = ANY($4)
+                     ORDER BY unit_no
+                     FOR UPDATE
+                 )
+                 DELETE FROM stock.unit
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                   AND unit_no = ANY (ARRAY(SELECT unit_no FROM mine))"
+            }
+            Outcome::Returned => {
+                "WITH mine AS MATERIALIZED (
+                     SELECT unit_no FROM stock.unit
+                     WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                       AND hold_id = ANY($4)
+                     ORDER BY unit_no
+                     FOR UPDATE
+                 )
+                 UPDATE stock.unit SET hold_id = NULL
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                   AND unit_no = ANY (ARRAY(SELECT unit_no FROM mine))"
+            }
+        };
+        sqlx::query(end_units)
+            .bind(tenant)
+            .bind(variant)
+            .bind(location)
+            .bind(holds)
+            .execute(tx.conn())
+            .await?;
+    }
     Ok(())
 }

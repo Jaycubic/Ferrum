@@ -145,7 +145,7 @@ async fn expiry_respects_its_limit() {
 #[tokio::test]
 async fn gathers_scattered_units() {
     let shop = Shop::open().await;
-    let v = shop.stocked(8).await; // one unit in each stripe
+    let v = shop.stocked(8).await;
     shop.reserve(&[shop.line(v, 3)], TTL).await.unwrap();
     assert_eq!(shop.level(v).await, levels(8, 5, 3, 0));
 }
@@ -283,4 +283,28 @@ async fn cart_limits() {
         .await
         .unwrap();
     assert_eq!(shop.level(v).await, levels(500, 300, 200, 0));
+}
+
+/// A million units must not mean a million rows.
+#[tokio::test]
+async fn wholesale_quantity_makes_few_rows() {
+    let shop = Shop::open().await;
+    let v = shop.stocked(Qty::MAX).await;
+    shop.reserve(&[shop.line(v, 1)], TTL).await.unwrap();
+    let hold = shop
+        .reserve(&[shop.line(v, Qty::MAX - 1)], TTL)
+        .await
+        .unwrap();
+    assert_eq!(shop.level(v).await, levels(1_000_000, 0, 1_000_000, 0));
+
+    let mut tx = shop.t.db.tenant_tx(&shop.scope, "test").await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM stock.unit")
+        .fetch_one(tx.conn())
+        .await
+        .unwrap();
+    drop(tx);
+    assert_eq!(rows, 1_000);
+
+    shop.claim(hold).await.unwrap();
+    assert_eq!(shop.level(v).await, levels(1_000_000, 0, 1, 999_999));
 }

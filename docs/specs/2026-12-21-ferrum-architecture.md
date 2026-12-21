@@ -72,7 +72,7 @@ flowchart LR
 | `ferrum-identity` | Staff, customers, sessions, permissions, single sign-on |
 | `ferrum-catalog` | Products, variants, attributes, categories, media |
 | `ferrum-pricing` | Price lists, tiers, promotions, history, signed quotes |
-| `ferrum-stock` | Locations, striped escrow, holds |
+| `ferrum-stock` | Locations, unit rows and pools, holds |
 | `ferrum-orders` | Carts, checkout, orders, returns |
 | `ferrum-payments` | Gateway adapters, refunds, double-entry ledger |
 | `ferrum-trade` | Trade accounts, contracts, approvals, credit terms |
@@ -97,28 +97,30 @@ Credentials must be read before the tenant is known. Those tables sit in a `dire
 
 Large tenants can move to their own cell. Small tenants share. The code is the same.
 
-## 5. Stock: striped escrow
+## 5. Stock: unit rows over a pool
 
-**Problem.** One counter row per product becomes a queue in a flash sale. Shopify uses one row per unit, which works but costs up to 1,000 rows per item and location.
+**Problem.** One counter row per product becomes a queue in a flash sale: every buyer waits for the same lock.
 
-**Design.** Each item and location has a few **stripes** (default 8), each holding part of the available quantity.
+**Design.** As at Shopify, units about to be sold are rows, one each, made 1,000 at a time. Buyers lock different rows, so they rarely wait. The rest of the quantity is a number in the product's pool row.
 
 ```
-stock.stripe(tenant_id, variant_id, location_id, stripe_no, received, available, held, sold)
+stock.pool(tenant_id, variant_id, location_id, received, waiting, bulk_held, next_unit)
+stock.unit(tenant_id, variant_id, location_id, unit_no, hold_id)
 stock.hold(tenant_id, hold_id, state, expires_at)
-stock.hold_line(tenant_id, hold_id, variant_id, location_id, stripe_no, quantity)
+stock.hold_line(tenant_id, hold_id, variant_id, location_id, quantity, bulk)
 ```
 
 To reserve `q` units:
 
-1. **Fast path.** Lock one stripe having `available >= q` with `FOR UPDATE SKIP LOCKED LIMIT 1`. Move `q` from `available` to `held` and insert the hold.
-2. **Slow path.** If none is free, lock all stripes of that item in `stripe_no` order, waiting if needed, then gather `q` across them. Only this path may answer "out of stock". Skipped rows are busy, not empty; without this step the last units would be refused wrongly.
+1. **Fast path**, for up to 100 units. Lock `q` free units with `FOR UPDATE SKIP LOCKED` and give them to the hold: all or none.
+2. **Slow path.** Lock the pool row. Add a batch of unit rows if any quantity is waiting, and try again. Otherwise wait for locked units. Only this path may answer "out of stock". Skipped rows are busy, not empty; without this step the last units would be refused wrongly.
+3. **Wholesale quantities**, above 100, are taken from the pool as a number, so ten thousand units do not mean ten thousand rows.
 
-A cart first merges repeated products, then reserves in `(variant_id, location_id)` order to prevent deadlocks. Every operation locks the hold before any stripe. Claiming a hold happens in the same transaction that records the paid order. Expired holds are returned by the worker.
+A failed attempt lets go of its locks before waiting for anything. A cart first merges repeated products, then reserves in `(variant_id, location_id)` order. Every operation locks the hold first, then the pool row, then units in order. Together these prevent deadlocks. Claiming a hold happens in the same transaction that records the paid order; it deletes the unit rows, so the table stays small and no counter of sold units becomes a new queue. Expired holds are returned by the worker.
 
-Invariant, a `CHECK` on every stripe: no count is negative and `received = available + held + sold`. Counting `sold` per stripe also avoids a second hot row when orders are paid.
+A unit is one row, so it cannot be held twice. The pool has a `CHECK` that no count is negative. `sold` is what was received and is neither available nor held.
 
-**This is a hypothesis.** It should need far fewer rows than one per unit and return a multi-unit order with one row lock. Phase 1 ends by measuring it against a single counter and against one row per unit. If stripes lose, Ferrum uses the winner; the interface stays the same.
+**Measured, not assumed.** The first design split the quantity over eight rows. It was built, measured against a single counter and against unit rows, and lost to both. See [the benchmark](../research/stock-benchmark.md).
 
 Because Shopify's limit was connections held too long, no transaction may wait on the network. The transaction helper records hold time per business operation.
 

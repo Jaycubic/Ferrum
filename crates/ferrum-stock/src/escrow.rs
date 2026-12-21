@@ -1,35 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use ferrum_db::TenantTx;
 use ferrum_kernel::{HoldId, LocationId, VariantId};
+use sqlx::{Connection, PgConnection};
+use uuid::Uuid;
 
-use crate::{Level, Line, MAX_LINES, STRIPES, StockError};
+use crate::{Level, Line, MAX_LINES, StockError};
 
-/// Adds stock, spread evenly over the stripes. Returns the new level.
+/// Unit rows made at a time.
+const BATCH: i64 = 1_000;
+/// Quantities above this are taken from the pool as a number, not as unit rows.
+const LARGEST_FROM_UNITS: i64 = 100;
+
+/// Adds stock. Returns the new level.
 pub async fn receive(tx: &mut TenantTx, line: Line) -> Result<Level, StockError> {
     let tenant = tx.tenant().0;
     sqlx::query(
-        "INSERT INTO stock.stripe AS s
-             (tenant_id, variant_id, location_id, stripe_no, received, available)
-         SELECT $1, $2, $3, n, share, share
-         FROM generate_series(0, $5::int - 1) AS n
-         CROSS JOIN LATERAL (
-             SELECT $4::bigint / $5::int + (n < $4::bigint % $5::int)::int
-         ) AS x (share)
-         ORDER BY n
-         ON CONFLICT (tenant_id, variant_id, location_id, stripe_no) DO UPDATE
-         SET received = s.received + excluded.received,
-             available = s.available + excluded.available",
+        "INSERT INTO stock.pool AS p (tenant_id, variant_id, location_id, received, waiting)
+         VALUES ($1, $2, $3, $4, $4)
+         ON CONFLICT (tenant_id, variant_id, location_id) DO UPDATE
+         SET received = p.received + excluded.received,
+             waiting = p.waiting + excluded.waiting",
     )
     .bind(tenant)
     .bind(line.variant.0)
     .bind(line.location.0)
     .bind(i64::from(line.qty.get()))
-    .bind(i32::from(STRIPES))
     .execute(tx.conn())
     .await?;
     level(tx, line.variant, line.location).await
@@ -42,22 +41,28 @@ pub async fn level(
     location: LocationId,
 ) -> Result<Level, StockError> {
     let tenant = tx.tenant().0;
-    let (received, available, held, sold) = sqlx::query_as(
-        "SELECT coalesce(sum(received), 0)::bigint, coalesce(sum(available), 0)::bigint,
-                coalesce(sum(held), 0)::bigint, coalesce(sum(sold), 0)::bigint
-         FROM stock.stripe
-         WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3",
+    let found: Option<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT p.received, p.waiting + u.free, p.bulk_held + u.held
+         FROM stock.pool AS p
+         CROSS JOIN LATERAL (
+             SELECT count(*) FILTER (WHERE hold_id IS NULL) AS free, count(hold_id) AS held
+             FROM stock.unit
+             WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+         ) AS u
+         WHERE p.tenant_id = $1 AND p.variant_id = $2 AND p.location_id = $3",
     )
     .bind(tenant)
     .bind(variant.0)
     .bind(location.0)
-    .fetch_one(tx.conn())
+    .fetch_optional(tx.conn())
     .await?;
+    let (received, available, held) = found.unwrap_or_default();
     Ok(Level {
         received,
         available,
         held,
-        sold,
+        // Units leave these tables only by being sold.
+        sold: received - available - held,
     })
 }
 
@@ -93,112 +98,199 @@ pub async fn reserve(
     .await?;
 
     for ((variant, location), quantity) in wanted {
-        if !take_from_one(tx, hold, variant, location, quantity).await? {
-            take_from_all(tx, hold, variant, location, quantity).await?;
-        }
+        let want = Want {
+            tenant,
+            hold: hold.0,
+            variant,
+            location,
+            quantity,
+        };
+        want.take(tx.conn()).await?;
     }
     Ok(hold)
 }
 
-/// The fast path: any one stripe that is free and holds enough.
-///
-/// `false` does not mean "out of stock". Stripes may be locked, or may have
-/// changed while they were read.
-async fn take_from_one(
-    tx: &mut TenantTx,
-    hold: HoldId,
+/// One product in one place, wanted for one hold.
+struct Want {
+    tenant: Uuid,
+    hold: Uuid,
     variant: VariantId,
     location: LocationId,
     quantity: i64,
-) -> Result<bool, StockError> {
-    let tenant = tx.tenant().0;
-    let inserted = sqlx::query(
-        "WITH free AS MATERIALIZED (
-             SELECT stripe_no FROM stock.stripe
-             WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3 AND available >= $4
-             LIMIT 1
-             FOR UPDATE SKIP LOCKED
-         ), taken AS (
-             UPDATE stock.stripe AS s
-             SET available = s.available - $4, held = s.held + $4
-             FROM free
-             WHERE s.tenant_id = $1 AND s.variant_id = $2 AND s.location_id = $3
-               AND s.stripe_no = free.stripe_no AND s.available >= $4
-             RETURNING s.stripe_no
-         )
-         INSERT INTO stock.hold_line
-             (tenant_id, hold_id, variant_id, location_id, stripe_no, quantity)
-         SELECT $1, $5, $2, $3, stripe_no, $4 FROM taken",
-    )
-    .bind(tenant)
-    .bind(variant.0)
-    .bind(location.0)
-    .bind(quantity)
-    .bind(hold.0)
-    .execute(tx.conn())
-    .await?;
-    Ok(inserted.rows_affected() == 1)
 }
 
-/// The slow path: wait for every stripe, then gather what is needed. Only this
-/// path may say "out of stock".
-async fn take_from_all(
-    tx: &mut TenantTx,
-    hold: HoldId,
-    variant: VariantId,
-    location: LocationId,
-    quantity: i64,
-) -> Result<(), StockError> {
-    let tenant = tx.tenant().0;
-    let mut stripes: Vec<(i16, i64)> = sqlx::query_as(
-        "SELECT stripe_no, available FROM stock.stripe
-         WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
-         ORDER BY stripe_no
-         FOR UPDATE",
-    )
-    .bind(tenant)
-    .bind(variant.0)
-    .bind(location.0)
-    .fetch_all(tx.conn())
-    .await?;
-
-    // Fullest first, so the hold uses as few stripes as possible.
-    stripes.sort_by_key(|&(stripe, available)| (Reverse(available), stripe));
-    let mut missing = quantity;
-    let (mut numbers, mut amounts) = (Vec::new(), Vec::new());
-    for (stripe, available) in stripes {
-        let amount = available.min(missing);
-        if amount == 0 {
-            break;
+impl Want {
+    async fn take(&self, conn: &mut PgConnection) -> Result<(), StockError> {
+        let from_units = self.quantity <= LARGEST_FROM_UNITS;
+        if from_units && self.take_free_units(conn).await? {
+            return Ok(());
         }
-        numbers.push(stripe);
-        amounts.push(amount);
-        missing -= amount;
-    }
-    if missing > 0 {
-        return Err(StockError::OutOfStock { variant, location });
+        // No luck does not mean "out of stock": units may be locked, or still a
+        // number in the pool. Holding the pool row, find out.
+        let mut waiting = self.lock_pool(conn).await?;
+        if from_units {
+            // Whoever held the pool row before may have just added units.
+            if self.take_free_units(conn).await? {
+                return Ok(());
+            }
+            if waiting > 0 {
+                waiting -= self.add_units(conn, waiting.min(BATCH)).await?;
+                if self.take_free_units(conn).await? {
+                    return Ok(());
+                }
+            }
+        }
+        self.gather(conn, waiting).await
     }
 
-    sqlx::query(
-        "WITH taken AS (
-             UPDATE stock.stripe AS s
-             SET available = s.available - t.amount, held = s.held + t.amount
-             FROM unnest($4::smallint[], $5::bigint[]) AS t (stripe_no, amount)
-             WHERE s.tenant_id = $1 AND s.variant_id = $2 AND s.location_id = $3
-               AND s.stripe_no = t.stripe_no
-             RETURNING s.stripe_no, t.amount
-         )
-         INSERT INTO stock.hold_line
-             (tenant_id, hold_id, variant_id, location_id, stripe_no, quantity)
-         SELECT $1, $6, $2, $3, stripe_no, amount FROM taken",
-    )
-    .bind(tenant)
-    .bind(variant.0)
-    .bind(location.0)
-    .bind(&numbers)
-    .bind(&amounts)
-    .bind(hold.0)
-    .execute(tx.conn())
-    .await?;
-    Ok(())
+    /// The fast path: any free units nobody has locked. Takes all or none.
+    async fn take_free_units(&self, conn: &mut PgConnection) -> Result<bool, StockError> {
+        // A failed attempt can leave locks behind: on the units it did find, and on
+        // units taken by someone else a moment ago. The savepoint lets go of them,
+        // because waiting for the pool row while keeping them would deadlock.
+        let mut attempt = conn.begin().await?;
+        let taken = self.try_free_units(&mut attempt).await?;
+        if taken {
+            attempt.commit().await?;
+        } else {
+            attempt.rollback().await?;
+        }
+        Ok(taken)
+    }
+
+    // The unit numbers are passed on as an array, here and elsewhere, so that each is
+    // an index lookup. A join compares every pair, because PostgreSQL expects this
+    // table to be almost empty.
+    async fn try_free_units(&self, conn: &mut PgConnection) -> Result<bool, StockError> {
+        let inserted = sqlx::query(
+            "WITH free AS MATERIALIZED (
+                 SELECT unit_no FROM stock.unit
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                   AND hold_id IS NULL
+                 LIMIT $4
+                 FOR UPDATE SKIP LOCKED
+             ), taken AS (
+                 UPDATE stock.unit SET hold_id = $5
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                   AND unit_no = ANY (ARRAY(SELECT unit_no FROM free))
+                   AND (SELECT count(*) FROM free) = $4
+                 RETURNING 1
+             )
+             INSERT INTO stock.hold_line
+                 (tenant_id, hold_id, variant_id, location_id, quantity, bulk)
+             SELECT $1, $5, $2, $3, $4, 0
+             WHERE (SELECT count(*) FROM taken) = $4",
+        )
+        .bind(self.tenant)
+        .bind(self.variant.0)
+        .bind(self.location.0)
+        .bind(self.quantity)
+        .bind(self.hold)
+        .execute(conn)
+        .await?;
+        Ok(inserted.rows_affected() == 1)
+    }
+
+    /// Returns how many units are still a number.
+    async fn lock_pool(&self, conn: &mut PgConnection) -> Result<i64, StockError> {
+        sqlx::query_scalar(
+            "SELECT waiting FROM stock.pool
+             WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+             FOR NO KEY UPDATE",
+        )
+        .bind(self.tenant)
+        .bind(self.variant.0)
+        .bind(self.location.0)
+        .fetch_optional(conn)
+        .await?
+        .ok_or_else(|| self.out_of_stock())
+    }
+
+    /// Turns `count` waiting units into rows. Needs the pool row locked.
+    async fn add_units(&self, conn: &mut PgConnection, count: i64) -> Result<i64, StockError> {
+        sqlx::query(
+            "WITH pool AS (
+                 UPDATE stock.pool
+                 SET waiting = waiting - $4, next_unit = next_unit + $4
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                 RETURNING next_unit
+             )
+             INSERT INTO stock.unit (tenant_id, variant_id, location_id, unit_no)
+             SELECT $1, $2, $3, n
+             FROM pool, generate_series(pool.next_unit - $4, pool.next_unit - 1) AS n",
+        )
+        .bind(self.tenant)
+        .bind(self.variant.0)
+        .bind(self.location.0)
+        .bind(count)
+        .execute(conn)
+        .await?;
+        Ok(count)
+    }
+
+    /// Takes from the pool's number first and waits for units to make up the rest.
+    /// Only this may say "out of stock". Needs the pool row locked.
+    async fn gather(&self, conn: &mut PgConnection, waiting: i64) -> Result<(), StockError> {
+        let bulk = self.quantity.min(waiting);
+        if bulk > 0 {
+            sqlx::query(
+                "UPDATE stock.pool
+                 SET waiting = waiting - $4, bulk_held = bulk_held + $4
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3",
+            )
+            .bind(self.tenant)
+            .bind(self.variant.0)
+            .bind(self.location.0)
+            .bind(bulk)
+            .execute(&mut *conn)
+            .await?;
+        }
+        let units = self.quantity - bulk;
+        if units > 0 {
+            let taken = sqlx::query(
+                "WITH free AS MATERIALIZED (
+                     SELECT unit_no FROM stock.unit
+                     WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                       AND hold_id IS NULL
+                     ORDER BY unit_no
+                     LIMIT $4
+                     FOR UPDATE
+                 )
+                 UPDATE stock.unit SET hold_id = $5
+                 WHERE tenant_id = $1 AND variant_id = $2 AND location_id = $3
+                   AND unit_no = ANY (ARRAY(SELECT unit_no FROM free))",
+            )
+            .bind(self.tenant)
+            .bind(self.variant.0)
+            .bind(self.location.0)
+            .bind(units)
+            .bind(self.hold)
+            .execute(&mut *conn)
+            .await?;
+            if i64::try_from(taken.rows_affected()) != Ok(units) {
+                return Err(self.out_of_stock());
+            }
+        }
+        sqlx::query(
+            "INSERT INTO stock.hold_line
+                 (tenant_id, hold_id, variant_id, location_id, quantity, bulk)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(self.tenant)
+        .bind(self.hold)
+        .bind(self.variant.0)
+        .bind(self.location.0)
+        .bind(self.quantity)
+        .bind(bulk)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+
+    fn out_of_stock(&self) -> StockError {
+        StockError::OutOfStock {
+            variant: self.variant,
+            location: self.location,
+        }
+    }
 }

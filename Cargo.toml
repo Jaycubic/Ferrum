@@ -15,6 +15,7 @@ ferrum-kernel = { path = "crates/ferrum-kernel" }
 ferrum-db = { path = "crates/ferrum-db" }
 base64 = "0.22"
 ferrum-stock = { path = "crates/ferrum-stock" }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 getrandom = "0.4"
 proptest = { version = "1", default-features = false, features = ["std"] }
 serde_json = "1"
@@ -48,3 +49,8 @@ todo = "deny"
 
 [profile.release]
 overflow-checks = true
+
+# Dependencies only: opening a database connection hashes a password thousands of
+# times, which is slow in a debug build.
+[profile.dev.package."*"]
+opt-level = 1

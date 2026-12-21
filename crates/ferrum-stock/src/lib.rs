@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Stock that cannot be oversold.
 //!
-//! The quantity of one product in one place is split over [`STRIPES`] rows. A
-//! buyer normally locks one of them, so buyers of the same product rarely wait for
-//! each other. See section 5 of the architecture document.
+//! Units about to be sold are rows, one each. A buyer locks any free one and skips
+//! those that are locked, so buyers of the same product rarely wait for each other.
+//! Everything else is a number in the product's pool row, which becomes unit rows
+//! a batch at a time. See section 5 of the architecture document.
 //!
-//! **Lock order.** To avoid deadlocks, every function here locks holds first and
-//! then stripes in `(variant, location, stripe_no)` order. Call at most one of
-//! `reserve`, `claim`, `release` and `expire_due` in a transaction.
+//! **Lock order.** To avoid deadlocks, every function here locks holds first, and
+//! then, for each product and place in `(variant, location)` order, the pool row
+//! and then unit rows in `unit_no` order. Call at most one of `reserve`, `claim`,
+//! `release` and `expire_due` in a transaction.
 #![deny(clippy::float_arithmetic)]
 
 mod escrow;
@@ -19,8 +21,6 @@ use ferrum_kernel::{LocationId, Qty, VariantId};
 pub use escrow::{level, receive, reserve};
 pub use hold::{claim, expire_due, hold_expiry, release};
 
-/// How many rows share the stock of one product in one place.
-pub const STRIPES: i16 = 8;
 /// The most lines one hold may have.
 pub const MAX_LINES: usize = 200;
 

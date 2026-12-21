@@ -9,8 +9,9 @@ use crate::directory;
 use crate::tenant_tx;
 use crate::{Caller, TenantScope, TenantTx};
 
-/// PostgreSQL's code for "gave up waiting for a lock".
+/// PostgreSQL's codes for "gave up waiting for a lock" and "deadlock detected".
 const LOCK_NOT_AVAILABLE: &str = "55P03";
+const DEADLOCK: &str = "40P01";
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
@@ -18,7 +19,8 @@ pub enum DbError {
     /// The connection's role could read across tenants.
     #[error("refusing to use database role {0}")]
     UnsafeRole(String),
-    /// Another transaction held a needed row for too long.
+    /// Another transaction held a needed row for too long, or no connection became
+    /// free. Trying again may work.
     #[error("another request is using the same data")]
     Busy,
     #[error("database error: {0}")]
@@ -28,7 +30,9 @@ pub enum DbError {
 impl From<sqlx::Error> for DbError {
     fn from(error: sqlx::Error) -> Self {
         let code = error.as_database_error().and_then(|e| e.code());
-        if code.as_deref() == Some(LOCK_NOT_AVAILABLE) {
+        if matches!(error, sqlx::Error::PoolTimedOut)
+            || matches!(code.as_deref(), Some(LOCK_NOT_AVAILABLE | DEADLOCK))
+        {
             Self::Busy
         } else {
             Self::Sql(error)
@@ -112,6 +116,12 @@ impl Owner {
     pub async fn connect(url: &str) -> Result<Self, DbError> {
         let pool = pool(url, 2).await?;
         Ok(Self { pool })
+    }
+
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
     }
 
     pub async fn migrate(&self) -> Result<(), DbError> {

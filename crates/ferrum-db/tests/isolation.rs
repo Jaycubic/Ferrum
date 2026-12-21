@@ -224,3 +224,42 @@ async fn audit_catches_a_bad_table() {
 fn scope_cannot_be_forged() {
     trybuild::TestCases::new().compile_fail("tests/ui/forge_scope.rs");
 }
+
+#[tokio::test]
+async fn a_deadlock_is_busy_not_a_failure() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+    let mut one = t.db.tenant_tx(&a, "test").await.unwrap();
+    let mut two = t.db.tenant_tx(&a, "test").await.unwrap();
+    let lock = "SELECT pg_advisory_xact_lock($1)";
+    sqlx::query(lock)
+        .bind(1i64)
+        .execute(one.conn())
+        .await
+        .unwrap();
+    sqlx::query(lock)
+        .bind(2i64)
+        .execute(two.conn())
+        .await
+        .unwrap();
+    let (first, second) = tokio::join!(
+        async {
+            let result = sqlx::query(lock).bind(2i64).execute(one.conn()).await;
+            drop(one);
+            result
+        },
+        async {
+            let result = sqlx::query(lock).bind(1i64).execute(two.conn()).await;
+            drop(two);
+            result
+        },
+    );
+    let error = first.err().or(second.err()).expect("one of them must lose");
+    assert!(matches!(DbError::from(error), DbError::Busy));
+}
+
+#[test]
+fn no_free_connection_is_busy() {
+    let error = DbError::from(sqlx::Error::PoolTimedOut);
+    assert!(matches!(error, DbError::Busy));
+}
