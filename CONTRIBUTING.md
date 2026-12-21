@@ -1,6 +1,6 @@
 # Contributing
 
-Ferrum is at the design stage. The most useful contribution now is an issue that says where the [architecture](docs/specs/2026-12-21-ferrum-architecture.md) or [threat model](docs/security/threat-model.md) is wrong, with a source or an example.
+Ferrum is at an early stage. The most useful contribution now is an issue that says where the [architecture](docs/specs/2026-12-21-ferrum-architecture.md) or [threat model](docs/security/threat-model.md) is wrong, with a source or an example.
 
 **Code from outside is not being merged yet.** Ferrum plans to offer a commercial licence beside the AGPL, which needs a contributor agreement. Until that is published, please open an issue instead of a pull request.
 

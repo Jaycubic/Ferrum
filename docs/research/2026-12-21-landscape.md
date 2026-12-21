@@ -50,7 +50,7 @@ The most useful source is Shopify's 2026 post on [stock reservations](https://sh
 
 | Paper | Finding | What Ferrum does |
 |---|---|---|
-| O'Neil, [The Escrow Transactional Method](https://www.cs.umb.edu/~poneil/EscrowTM.pdf), TODS 1986 **[S]** | A hot counter can be split into reserved portions, so nobody holds one lock to commit | Striped stock escrow |
+| O'Neil, [The Escrow Transactional Method](https://www.cs.umb.edu/~poneil/EscrowTM.pdf), TODS 1986 **[S]** | A hot counter can be split into reserved portions, so nobody holds one lock to commit | Striped stock, our first design; [measured and replaced](stock-benchmark.md) |
 | Warszawski and Bailis, [ACIDRain](https://blog.acolyer.org/2017/08/07/acidrain-concurrency-related-attacks-on-database-backed-web-applications/), SIGMOD 2017 **[S]** | 22 vulnerabilities in 12 popular self-hosted shops: concurrent requests overspent gift cards and corrupted stock | Concurrency attacks are part of the test suite |
 | Tang et al., [Ad Hoc Transactions](https://ipads.se.sjtu.edu.cn/_media/publications/concerto-sigmod22.pdf), SIGMOD 2022 **[S]** | 91 hand-made locks in 8 applications; 53 had concurrency bugs, 28 of them severe | No hand-made locks in business code. Database constraints and one transaction helper |
 | Laigner et al., [Online Marketplace](https://arxiv.org/abs/2403.12605), SIGMOD 2025 **[S]** | Splitting a marketplace into microservices: eventual consistency was fastest but broke all-or-nothing orders; distributed transactions cost a lot; no platform met every need | Checkout stays in one process and one transaction |
