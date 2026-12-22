@@ -24,6 +24,11 @@ const PAGES: [root: string, file: string, title: string, kind: Kind][] = [
   ["/desk", "desk", "Desk", "staff"], ["/trade-desk", "trade-desk", "Trade", "pays"], ["/operator", "operator", "Console", "staff"],
   ["/panel/desk", "desk", "Desk", "panel"], ["/panel/trade", "trade-desk", "Trade", "panel"],
 ];
+/** `text` with everything from the first `start` to the end of the next `end` replaced. */
+const between = (text: string, start: string, end: string, by: string) => {
+  const from = text.indexOf(start), to = from < 0 ? -1 : text.indexOf(end, from);
+  return to < 0 ? text : text.slice(0, from) + by + text.slice(to + end.length);
+};
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 const escape = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** A product page carries its product too. An unknown one gets the page that says so. */
@@ -54,7 +59,7 @@ createServer((req, res) => {
     style = themeCss(info.theme, info.theme_css); head += `<style>${style}</style>`;
     html = html.replace("<!--ferrum:data-->", () => `<script type="application/json" id="ferrum-data">${data({ "/shop/info": info, ...productAt(path), ...(kind === "panel" ? { panel: { origins: embedOrigins() } } : {}) })}</script>`);
   }
-  html = html.includes("<!--ferrum:head-->") ? html.replace(/<!--ferrum:head-->[\s\S]*<!--\/ferrum:head-->/, () => head) : html.replace(/<meta name="robots"[^>]*>\s*<title>[^<]*<\/title>/, () => head);
+  html = html.includes("<!--ferrum:head-->") ? between(html, "<!--ferrum:head-->", "<!--/ferrum:head-->", head) : between(html, '<meta name="robots"', "</title>", head);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": policy(kind, style), "Referrer-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff" });
   res.end(html);
 }).listen(port, "127.0.0.1", () => console.log(`Ferrum with mock data: http://127.0.0.1:${port}`));

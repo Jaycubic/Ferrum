@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
-  Address, Cart, CartProblem, Category, CheckoutRequest, Customer, DeliveryRules, FullReview, Invoice, Location, Me, Money, Order, OrderLine, Member, Organisation, PaymentSettings, PaymentSettingsInput, Product, ProductCard,
+  Address, Cart, CartProblem, Category, CheckoutRequest, Customer, DeliveryRules, FullReview, Invoice, Location, Me, Money, Order, OrderLine, Member, Organisation, Payment, PaymentSettings, PaymentSettingsInput, Product, ProductCard,
   Problem, Promotion, Quote, QuoteLine, QuoteRequest, QuoteStep, Return, ShopProduct, Staff, Webhook, WebhookDelivery,
 } from "../../clients/ts/src/contract.ts";
 import type { Plan, Tenant, TrailLine } from "../../clients/ts/src/operator.ts";
@@ -167,7 +167,7 @@ function place(q: Quote, d: { email: string; shipping: Address; billing: Address
   for (const l of q.lines) { const x = find(l.variant_id); if (x) x.price.stock -= l.quantity; }
   const later = d.method === "test" || d.method === "razorpay";
   const lines: OrderLine[] = q.lines.map((l) => ({ variant_id: l.variant_id, sku: l.sku, title: l.title, hsn: find(l.variant_id)?.item.product.hsn ?? null, quantity: l.quantity, unit: l.unit, total: l.total, tax: l.tax, tax_rate_bp: l.tax_rate_bp, dispatched: 0, returned: 0 }));
-  const o: Order = { id: randomUUID(), number: db.nextNumber(), state: d.approval ? "awaiting_approval" : later ? "payment_pending" : "paid", placed_at: now(), lines, steps: q.steps, subtotal: q.subtotal, discount: q.discount, shipping_cost: q.shipping, tax: q.tax, total: q.total, refunded: inr(0), payment_method: d.method, payment_state: "pending", email: d.email, shipping: d.shipping, billing: d.billing, gstin: d.gstin, po_number: d.po ?? null, organisation: d.org ? { id: d.org.id, name: d.org.name } : null, shipments: [], returns: [], events: [{ at: now(), text: "Order placed", actor: d.actor }] };
+  const o: Order = { id: randomUUID(), number: db.nextNumber(), state: d.approval ? "awaiting_approval" : later ? "payment_pending" : "paid", placed_at: now(), lines, steps: q.steps, subtotal: q.subtotal, discount: q.discount, shipping_cost: q.shipping, tax: q.tax, total: q.total, refunded: inr(0), payment_method: d.method, payment_state: "pending", email: d.email, shipping: d.shipping, billing: d.billing, gstin: d.gstin, po_number: d.po ?? null, organisation: d.org ? { id: d.org.id, name: d.org.name } : null, shipments: [], returns: [], refused_refunds: [], events: [{ at: now(), text: "Order placed", actor: d.actor }] };
   db.orders.unshift(o); return o;
 }
 function nextStep(o: Order, token: string) {
@@ -208,7 +208,7 @@ function orderFor(c: Ctx): Order {
   if (!o || !((token && tokens.get(o.number) === token) || (who && who === o.email))) return fail(404, "not_found", "There is no such order, or the link has ended.");
   return o;
 }
-on("GET", "/shop/orders/:number", orderFor);
+on("GET", "/shop/orders/:number", (c) => ({ ...orderFor(c), refused_refunds: [] }));
 on("POST", "/shop/orders/:number/cancel", (c) => cancel(orderFor(c), null, "You"));
 on("POST", "/shop/orders/:number/returns", (c) => {
   const o = orderFor(c); if (!o.lines.some((l) => l.dispatched > l.returned)) fail(409, "not_dispatched", "Nothing in this order can be returned yet.");
@@ -368,8 +368,9 @@ v1("POST", "/quotes", "prices:read", (c) => quote(c.body as unknown as QuoteRequ
 /** `from` and `to` are moments, not days, and `q` is the start of a number or a whole email. */
 v1("GET", "/orders", "orders:read", (c) => {
   const s = c.q.get("state"), q = (c.q.get("q") ?? "").trim().toLowerCase(), time = (name: string) => { const v = c.q.get(name); if (!v) return null; if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.test(v)) fail(400, "invalid_query", `\`${name}\` is not a time.`); return Date.parse(v); }, from = time("from"), to = time("to");
-  return page(c, db.orders.filter((o) => (!s || o.state === s) && (!q || o.number.toLowerCase().startsWith(q) || o.email.toLowerCase() === q) && (from === null || Date.parse(o.placed_at) >= from) && (to === null || Date.parse(o.placed_at) < to)), 20);
+  return page(c, db.orders.filter((o) => (!s || o.state === s) && (c.q.get("refused_refunds") !== "true" || o.refused_refunds.length > 0) && (!q || o.number.toLowerCase().startsWith(q) || o.email.toLowerCase() === q) && (from === null || Date.parse(o.placed_at) >= from) && (to === null || Date.parse(o.placed_at) < to)), 20);
 });
+const paymentOf = (o: Order) => db.uid(`pay-${o.id}`);
 const orderOf = (c: Ctx) => db.orders.find((o) => o.id === c.p[0]) ?? fail(404, "not_found", "This order does not exist.");
 v1("GET", "/orders/counts", "orders:read", () => { const n: Record<string, number> = { awaiting_approval: 0, payment_pending: 0, paid: 0, fulfilling: 0, completed: 0, expired: 0, cancelled: 0, refunded: 0 }; for (const o of db.orders) n[o.state] = (n[o.state] ?? 0) + 1; return n; });
 v1("POST", "/orders/:id/notes", "orders:write", (c) => { const o = orderOf(c); o.events.push({ at: now(), text: `Note: ${text(c.body["text"], 1000)}`, actor: staffOf(c).name }); return new Reply(201, o); });
@@ -380,16 +381,18 @@ v1("POST", "/orders/:id/returns", "orders:write", (c) => {
 });
 v1("GET", "/orders/:id", "orders:read", orderOf);
 v1("GET", "/orders/:id/credit-notes", "orders:read", (c) => creditNotes(orderOf(c)));
-v1("POST", "/orders/:id/shipments", "orders:write", (c) => { const o = orderOf(c), lines = c.body["lines"] as { variant_id: string; quantity: number }[]; if (!["paid", "fulfilling"].includes(o.state)) fail(409, "wrong_state", "This order is not ready to dispatch."); for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (!x || x.dispatched + l.quantity > x.quantity) fail(422, "invalid_body", "That is more than the order has left to send."); } for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (x) x.dispatched += l.quantity; } o.shipments.push({ id: randomUUID(), carrier: text(c.body["carrier"]), tracking: text(c.body["tracking"]) || null, lines, dispatched_at: now(), delivered_at: null }); o.state = "fulfilling"; o.events.push({ at: now(), text: `Dispatched with ${text(c.body["carrier"])}`, actor: staffOf(c).name }); return new Reply(201, o); });
+v1("POST", "/orders/:id/shipments", "orders:write", (c) => { const o = orderOf(c), lines = c.body["lines"] as { variant_id: string; quantity: number }[]; if (o.id === db.DISPUTED) fail(409, "order_state", "This cannot be done: the buyer's bank took the money back."); if (!["paid", "fulfilling"].includes(o.state)) fail(409, "wrong_state", "This order is not ready to dispatch."); for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (!x || x.dispatched + l.quantity > x.quantity) fail(422, "invalid_body", "That is more than the order has left to send."); } for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (x) x.dispatched += l.quantity; } o.shipments.push({ id: randomUUID(), carrier: text(c.body["carrier"]), tracking: text(c.body["tracking"]) || null, lines, dispatched_at: now(), delivered_at: null }); o.state = "fulfilling"; o.events.push({ at: now(), text: `Dispatched with ${text(c.body["carrier"])}`, actor: staffOf(c).name }); return new Reply(201, o); });
 v1("POST", "/orders/:id/deliver", "orders:write", (c) => { const o = orderOf(c), s = o.shipments.find((x) => x.id === c.body["shipment_id"]) ?? fail(404, "not_found", "No such parcel."); s.delivered_at = now(); if (o.lines.every((l) => l.dispatched === l.quantity) && o.shipments.every((x) => x.delivered_at)) o.state = "completed"; o.events.push({ at: now(), text: "Delivered", actor: staffOf(c).name }); return o; });
 v1("POST", "/orders/:id/cancel", "orders:write", (c) => cancel(orderOf(c), text(c.body["reason"]), staffOf(c).name));
 v1("POST", "/orders/:id/refunds", "orders:refund", (c) => {
   fresh(c); const o = orderOf(c), amount = (c.body["amount"] as Money).amount;
-  if (o.state === "cancelled") fail(409, "order_state", "This cannot be done: there is nothing to refund.");
+  const named = c.body["payment_id"], refused = o.refused_refunds.find((r) => r.payment_id === (named ?? paymentOf(o)));
+  if (named != null && named !== paymentOf(o)) fail(404, "not_found", "This order does not exist.");
   if (o.payment_state !== "paid" && o.payment_state !== "partly_refunded") fail(409, "not_paid", "the order is not paid yet");
   if (amount < 1) fail(422, "invalid_body", "The body does not fit this request: `amount` must be more than zero.");
   if (c.body["restock"] && amount !== leftOf(o)) fail(422, "invalid_body", "The body does not fit this request: `restock` goes only with a refund of everything that is left.");
   if (c.body["restock"]) for (const l of o.lines) { const x = find(l.variant_id); if (x) x.price.stock += l.quantity; }
+  if (refused) o.refused_refunds = o.refused_refunds.map((r) => ({ ...r, amount: paise(r.amount.amount - amount) })).filter((r) => r.amount.amount > 0);
   o.events.push({ at: now(), text: `Refund on its way: ${text(c.body["reason"])}`, actor: staffOf(c).name }); giveBack(o, amount); return new Reply(201, o);
 });
 v1("POST", "/orders/:id/payment-received", "orders:write", (c) => {
@@ -544,7 +547,9 @@ v1("PUT", "/settings/delivery", "settings:write", (c) => { rules = c.body as unk
 let gateway: PaymentSettings = { test: true, cod: true, credit: true, razorpay: false, razorpay_key_id: null, razorpay_hook_path: `/hooks/razorpay/${db.uid("tenant")}` };
 v1("GET", "/settings/payments", "settings:read", () => gateway);
 v1("PUT", "/settings/payments", "settings:write", (c) => { fresh(c); const { razorpay_keys, ...on } = c.body as unknown as PaymentSettingsInput; if (on.razorpay && !razorpay_keys && !gateway.razorpay_key_id) fail(422, "invalid_body", "Razorpay needs keys first."); gateway = { ...gateway, ...on, razorpay_key_id: razorpay_keys?.key_id ?? gateway.razorpay_key_id }; return gateway; });
-v1("GET", "/payments", "orders:read", (c) => page(c, []));
+v1("GET", "/payments", "orders:read", (c) => page(c, db.orders.filter((o) => (!c.q.get("order_id") || o.id === c.q.get("order_id")) && ["paid", "partly_refunded", "refunded"].includes(o.payment_state)).map((o): Payment => ({
+  id: paymentOf(o), order_id: o.id, method: o.payment_method, state: "paid", amount: o.total, refunded: o.refunded, charged_back: o.id === db.DISPUTED ? o.total : inr(0), gateway_payment_id: null, failure: null, created_at: o.placed_at, settled_at: o.placed_at,
+}))));
 v1("GET", "/payments/differences", "orders:read", () => [{ payment_id: db.uid("payment-1"), kind: "refunded_elsewhere", seen: 45_000, times: 3, last_at: db.ago(1) }]);
 v1("GET", "/tax-classes", "prices:read", () => [["gst_0", "No GST"], ["gst_3", "GST 3%"], ["gst_5", "GST 5%"], ["gst_12", "GST 12%"], ["gst_18", "GST 18%"], ["gst_28", "GST 28%"], ["gst_40", "GST 40%"]].map(([code, name]) => ({ code, name })));
 v1("GET", "/settings/embedding", "settings:read", () => ({ origins }));

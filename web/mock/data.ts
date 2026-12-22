@@ -188,6 +188,8 @@ export const members: Record<string, Member[]> = {
 
 const STATES: OrderState[] = ["paid", "paid", "fulfilling", "completed", "completed", "completed", "payment_pending", "completed", "cancelled", "completed", "refunded", "paid"];
 export const orders: Order[] = [];
+/** Its buyer went to the bank, and the bank took the money back. */
+export const DISPUTED = uid("order-35");
 let number = 20418;
 export const nextNumber = () => `LK-${++number}`;
 for (let i = 0; i < 46; i++) {
@@ -208,16 +210,19 @@ for (let i = 0; i < 46; i++) {
   const shipped = lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity }));
   const id = uid(`order-${i}`), sent = ["completed", "refunded"].includes(state) || state === "fulfilling" && i % 2 === 0;
   if (state === "fulfilling" && sent) for (const l of lines) l.dispatched = l.quantity;
+  // Two cancelled orders wait for money that the gateway refused to return: one for each browser project.
+  const refused = i === 20 || i === 32;
   orders.push({
     id, number: `LK-${20418 - i}`, state, placed_at: placed, lines,
     steps: [...lines.map((l) => ({ kind: trade ? "contract" as const : "base" as const, variant_id: l.variant_id, label: trade ? "Contract price" : "Shop price", amount: l.total })), { kind: "shipping", variant_id: null, label: shipping ? "Delivery" : "Delivery, free above ₹999", amount: paise(shipping) }, ...(trade ? [{ kind: "tax" as const, variant_id: null, label: "GST", amount: paise(tax) }] : [])],
     subtotal: paise(subtotal), discount: paise(0), shipping_cost: paise(shipping), tax: paise(tax), total: paise(total), refunded: paise(state === "refunded" ? total : 0),
-    payment_method: method, payment_state: state === "refunded" ? "refunded" : ["payment_pending", "awaiting_approval"].includes(state) || (method === "cod" && state !== "completed") ? "pending" : state === "cancelled" ? "none" : "paid",
+    payment_method: method, payment_state: state === "refunded" ? "refunded" : ["payment_pending", "awaiting_approval"].includes(state) || (method === "cod" && state !== "completed") ? "pending" : state === "cancelled" && !refused ? "none" : "paid",
     // Nobody approves an order of their own, so the one that waits is from the other member.
     email: i === 1 ? "buyer@sahyadri.example.test" : trade ? "kitchen@sahyadri.example.test" : emailOf(i), shipping: address, billing: null, gstin: trade ? gst("27AABCS1429B1Z") : null, po_number: trade ? `HS/2026/${140 - i}` : null, organisation: trade ? { id: uid("org-1"), name: "Hotel Sahyadri" } : null,
     shipments: sent ? [{ id: uid(`ship-${i}`), carrier: "Example Couriers", tracking: `EX${7300000 + i * 137}IN`, lines: shipped, dispatched_at: ago(Math.max(0, (i - 5) * 0.72)), delivered_at: state === "fulfilling" ? null : ago(Math.max(0, (i - 7) * 0.72)) }] : [],
     returns: i === 7 || i === 9 ? [{ id: uid(`ret-${i}`), state: i === 7 ? "requested" : "approved", reason: i === 7 ? "The pan arrived with a crack near the handle." : "Ordered the wrong size.", lines: shipped.slice(0, 1).map((l) => ({ ...l, quantity: 1 })), refund: null, created_at: ago(1, i * 40) }] : [],
-    events: [{ at: placed, text: "Order placed", actor: trade ? "Nila (purchase)" : "Shopper" }, ...(state === "paid" || sent ? [{ at: placed, text: method === "cod" ? "Cash on delivery chosen" : trade ? "Put on credit account" : "Payment received", actor: "Ferrum" }] : []), ...(sent ? [{ at: ago(Math.max(0, (i - 5) * 0.72)), text: "Dispatched with Example Couriers", actor: "Asha (owner)" }] : [])],
+    refused_refunds: refused ? [{ payment_id: uid(`pay-${id}`), amount: paise(total) }] : [],
+    events: [{ at: placed, text: "Order placed", actor: trade ? "Nila (purchase)" : "Shopper" }, ...(state === "paid" || sent ? [{ at: placed, text: method === "cod" ? "Cash on delivery chosen" : trade ? "Put on credit account" : "Payment received", actor: "Ferrum" }] : []), ...(sent ? [{ at: ago(Math.max(0, (i - 5) * 0.72)), text: "Dispatched with Example Couriers", actor: "Asha (owner)" }] : []), ...(refused ? [{ at: placed, text: "Order cancelled: Out of stock at the works", actor: "Asha (owner)" }, { at: placed, text: "The gateway refused the refund", actor: "system" }] : [])],
   });
 }
 orders.sort((a, b) => b.placed_at.localeCompare(a.placed_at));

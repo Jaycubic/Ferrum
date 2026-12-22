@@ -22,6 +22,7 @@ const JOBS: [keyof Today, one: string, many: string, to: string, need: string][]
 ];
 export function TodayPage() {
   const today = useGet(staff.today(), { stale: 30_000 }), { can, staff: me } = useStaff(), shop = useGet(can("settings:read") ? staff.shopSettings() : null, { stale: 300_000 }).data;
+  const refused = useGet(can("orders:read") ? staff.orders({ refused_refunds: true, limit: 20 }) : null, { stale: 30_000 }).data, unreturned = refused?.items.length ?? 0;
   return (
     <Page title="Today" lead={date(new Date().toISOString())}>
       <Load of={today}>{(t) => {
@@ -30,7 +31,7 @@ export function TodayPage() {
           <>
             {shop && legalMissing(shop.legal) && <p className={s.nudge}><Icon name="alert" /><span>Your shop has no legal details yet, so its settings cannot be saved. <Link to="/settings/shop#legal">Fill in the legal details</Link> first.</span></p>}
             {!me.two_factor && <p className={s.nudge}><Icon name="lock" /><span>Your sign-in has only a password. <Link to="/security">Add an authenticator app</Link> to protect the shop.</span></p>}
-            {jobs.length ? <ul className={s.jobs}>{jobs.map(([key, one, many, to]) => <li key={key}><Link to={to}><b className="num">{Number(t[key])}{key === "low_stock" && t.low_stock >= 1000 && "+"}</b><span>{Number(t[key]) === 1 ? one : many}</span><Icon name="right" size={18} /></Link></li>)}</ul> : <Card><Empty title="Nothing is waiting">New orders and returns appear here by themselves.</Empty></Card>}
+            {jobs.length || unreturned ? <ul className={s.jobs}>{unreturned > 0 && <li><Link to="/orders?refused=true"><b className="num">{unreturned}{refused?.next && "+"}</b><span>{unreturned === 1 ? "refused refund to send again" : "refused refunds to send again"}</span><Icon name="right" size={18} /></Link></li>}{jobs.map(([key, one, many, to]) => <li key={key}><Link to={to}><b className="num">{Number(t[key])}{key === "low_stock" && t.low_stock >= 1000 && "+"}</b><span>{Number(t[key]) === 1 ? one : many}</span><Icon name="right" size={18} /></Link></li>)}</ul> : <Card><Empty title="Nothing is waiting">New orders and returns appear here by themselves.</Empty></Card>}
             <div className={s.split}>
               {can("orders:read") && <NextOrders />}
               <Card title="Sales, last 7 days"><p><b className={s.figure}><Amount of={t.sales_today} /></b> <span className="soft">today, from {t.orders_today} {t.orders_today === 1 ? "order" : "orders"}</span></p>

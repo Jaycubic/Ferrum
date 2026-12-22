@@ -439,8 +439,9 @@ mod tests {
                     (func (export "ferrum_run_v1") (param i32 i32) (result i64) i64.const 0))"#
             ))
             .unwrap();
-            let fault = run(compile(&wasm).unwrap(), vec![1; 10]).await;
-            assert_eq!(fault, Err(Fault::Pointer));
+            let turn = Turn::take(Uuid::now_v7()).unwrap();
+            let done = run(&turn, move || compile(&wasm), vec![1; 10]).await;
+            assert_eq!(done.unwrap().answer, Err(Fault::Pointer));
         }
     }
 

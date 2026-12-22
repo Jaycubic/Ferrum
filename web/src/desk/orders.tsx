@@ -21,16 +21,16 @@ import s from "./desk.module.css";
 const TABS: [OrderState | "", string][] = [["", "All"], ["paid", "To dispatch"], ["awaiting_approval", "Needs approval"], ["fulfilling", "On the way"], ["payment_pending", "Waiting for payment"], ["completed", "Delivered"], ["cancelled", "Cancelled"], ["refunded", "Refunded"]];
 /** Only work that waits for somebody shows its number. */
 const WAITS: OrderState[] = ["paid", "awaiting_approval", "fulfilling", "payment_pending"];
-const REFRESH = ["/v1/orders", "/v1/returns", "/v1/reports", "/v1/stock", "/v1/organisations"];
+const REFRESH = ["/v1/orders", "/v1/payments", "/v1/returns", "/v1/reports", "/v1/stock", "/v1/organisations"];
 export function Orders() {
-  const f = useFilters(), { can } = useStaff(), state = TABS.find(([v]) => v === f.get("state"))?.[0] ?? "";
+  const f = useFilters(), { can } = useStaff(), state = TABS.find(([v]) => v === f.get("state"))?.[0] ?? "", refused = f.get("refused") === "true";
   const counts = useGet(staff.orderCounts(), { stale: 15_000 }).data;
-  const list = useList(staff.orders({ state, q: f.get("q"), from: dayStart(f.get("from")), to: dayStart(f.get("to"), 1), limit: 25 }));
+  const list = useList(staff.orders({ state, q: f.get("q"), from: dayStart(f.get("from")), to: dayStart(f.get("to"), 1), refused_refunds: refused || undefined, limit: 25 }));
   return (
     <Page title="Orders" actions={can("reports:export") && <ButtonLink to="/reports/sales">Export</ButtonLink>}>
-      <div className={ui.tabs} role="group" aria-label="Orders by state">{TABS.map(([v, label]) => <button key={v} type="button" aria-pressed={v === state} onClick={() => f.set({ state: v })}>{label}{v && WAITS.includes(v) && counts?.[v] ? <> <span className="num soft">{counts[v].toLocaleString("en-IN")}</span></> : null}</button>)}</div>
+      <div className={ui.tabs} role="group" aria-label="Orders by state">{TABS.map(([v, label]) => <button key={v} type="button" aria-pressed={v === state && !refused} onClick={() => f.set({ state: v, refused: "" })}>{label}{v && WAITS.includes(v) && counts?.[v] ? <> <span className="num soft">{counts[v].toLocaleString("en-IN")}</span></> : null}</button>)}<button type="button" aria-pressed={refused} onClick={() => f.set({ state: "", refused: "true" })}>Refund refused</button></div>
       <div className={work.filters}><div className={work.grow}><TextField label="Find an order" optional={false} required={false} type="search" placeholder="Order number, or a whole email" value={f.text} onChange={(e) => f.type(e.target.value)} /></div><TextField label="From" required={false} type="date" value={f.get("from")} onChange={(e) => f.set({ from: e.target.value })} /><TextField label="To" required={false} type="date" value={f.get("to")} onChange={(e) => f.set({ to: e.target.value })} />{f.any(["q", "from", "to"]) && <Button look="quiet" onClick={() => f.set({ q: "", from: "", to: "" })}>Clear</Button>}</div>
-      <ListTable list={list} label="Orders" id={(o) => o.id} empty={<Empty title={f.any(["q", "from", "to", "state"]) ? "No order matches" : "No orders yet"}>{f.any(["q", "from", "to", "state"]) ? "Type the start of an order number or a whole email address, or clear the filters." : "The first order appears here as soon as it is placed."}</Empty>}
+      <ListTable list={list} label="Orders" id={(o) => o.id} empty={<Empty title={f.any(["q", "from", "to", "state", "refused"]) ? "No order matches" : "No orders yet"}>{f.any(["q", "from", "to", "state", "refused"]) ? "Type the start of an order number or a whole email address, or clear the filters." : "The first order appears here as soon as it is placed."}</Empty>}
         columns={[
           { head: "Order", cell: (o) => <Link to={`/orders/${o.id}`}>{o.number}</Link> },
           { head: "Customer", cell: (o) => <>{buyerOf(o)}{o.organisation && <> <Tag>Trade</Tag></>}</> },
@@ -52,17 +52,21 @@ type Ask = "dispatch" | "cancel" | "refund" | "paid" | "return" | null;
 function Detail({ order: o }: { order: Order }) {
   const { can } = useStaff(), [ask, setAsk] = useState<Ask>(null), say = useToast(), close = () => setAsk(null);
   const deliver = useSend(staff.deliver, { refresh: REFRESH, done: () => say("Marked as delivered.") });
-  const waiting = o.lines.some((l) => l.dispatched < l.quantity), ready = ["paid", "fulfilling"].includes(o.state) && waiting, write = can("orders:write"), left = o.total.amount - o.refunded.amount, way = refundOnItsWay(o);
+  // Only the payment that settled the order counts here. With a second charge the server has to tell them apart.
+  const paid = useGet(can("orders:read") ? staff.payments({ order_id: o.id }) : null, { stale: 10_000 }).data?.items.filter((p) => p.state === "paid") ?? [], taken = paid.reduce((n, p) => n + p.charged_back.amount, 0);
+  const left = Math.max(0, o.total.amount - o.refunded.amount - (paid.length === 1 ? taken : 0)), gone = taken > 0 && left === 0;
+  const waiting = o.lines.some((l) => l.dispatched < l.quantity), ready = ["paid", "fulfilling"].includes(o.state) && waiting, write = can("orders:write"), way = refundOnItsWay(o);
   const cancellable = !o.lines.some((l) => l.dispatched) && ["paid", "payment_pending", "awaiting_approval"].includes(o.state);
   const owed = o.payment_state === "pending" && (o.payment_method === "cod" || o.payment_method === "credit") && !["awaiting_approval", "cancelled", "expired"].includes(o.state);
   const sees = can("customers:read") || write, invoiced = !["awaiting_approval", "payment_pending", "expired"].includes(o.state) && !(o.state === "cancelled" && o.payment_state === "pending");
-  const refundable = can("orders:refund") && left > 0 && ["paid", "partly_refunded"].includes(o.payment_state) && o.state !== "cancelled";
+  const refundable = can("orders:refund") && left > 0 && ["paid", "partly_refunded"].includes(o.payment_state) && o.state !== "cancelled" && !o.refused_refunds.length;
   // Goods that nobody paid for have no money to return, but the return still has to end.
-  const unpaid = o.payment_state !== "pending" ? null : o.lines.every((l) => l.returned === l.quantity) ? "all" as const : "part" as const;
+  const unpaid = left === 0 ? "none" as const : o.payment_state !== "pending" ? null : o.lines.every((l) => l.returned === l.quantity) ? "all" as const : "part" as const;
   return (
     <Page title={o.number} back={["/orders", "Orders"]} lead={<>{buyerOf(o)}, {moment(o.placed_at)} <Tag tone={ORDER[o.state][0]}>{ORDER[o.state][1]}</Tag> <Tag tone={PAYMENT[o.payment_state][0]}>{PAYMENT[o.payment_state][1]}</Tag>{way?.state === "sent" && <> <Tag tone="wait">Refund on its way</Tag></>}</>}
-      actions={<>{sees && invoiced && <ButtonLink to={`/orders/${o.id}/invoice`}><Icon name="print" size={16} />Invoice</ButtonLink>}{sees && o.refunded.amount > 0 && <ButtonLink to={`/orders/${o.id}/credit-notes`}>Credit notes</ButtonLink>}{write && o.lines.some((l) => l.dispatched > l.returned) && <Button onClick={() => setAsk("return")}><Icon name="returns" size={16} />Record a return</Button>}{write && cancellable && <Button onClick={() => setAsk("cancel")}>Cancel order</Button>}{refundable && <Button onClick={() => setAsk("refund")}>Refund</Button>}{write && owed && <Button onClick={() => setAsk("paid")}>Record payment</Button>}{write && ready && <Button look="primary" onClick={() => setAsk("dispatch")}><Icon name="truck" size={18} />Dispatch</Button>}</>}>
-      <Failure error={deliver.error} />{way?.state === "failed" && <Note tone="bad">{o.state === "cancelled" ? "The payment service refused to send the money back. Return it on the website of the payment service." : "The payment service refused the last refund, and no money left. Look at Payments, then refund again."}</Note>}
+      actions={<>{sees && invoiced && <ButtonLink to={`/orders/${o.id}/invoice`}><Icon name="print" size={16} />Invoice</ButtonLink>}{sees && o.refunded.amount > 0 && <ButtonLink to={`/orders/${o.id}/credit-notes`}>Credit notes</ButtonLink>}{write && o.lines.some((l) => l.dispatched > l.returned) && <Button onClick={() => setAsk("return")}><Icon name="returns" size={16} />Record a return</Button>}{write && cancellable && <Button onClick={() => setAsk("cancel")}>Cancel order</Button>}{refundable && <Button onClick={() => setAsk("refund")}>Refund</Button>}{write && owed && <Button onClick={() => setAsk("paid")}>Record payment</Button>}{write && ready && !gone && <Button look="primary" onClick={() => setAsk("dispatch")}><Icon name="truck" size={18} />Dispatch</Button>}</>}>
+      <Failure error={deliver.error} />{o.refused_refunds.map((r) => <RefusedRefund key={r.payment_id} order={o} of={r} />)}
+      {taken > 0 && <Note tone="bad">The buyer's bank took back {format({ ...o.total, amount: taken })}. {gone ? ready ? "No money is left for this order, so do not send its products." : "No money is left for this order." : "Only what is left can be refunded."}</Note>}
       <div className={work.cols}>
         <div className={`${ui.stack} ${ui.loose}`}>
           <Table label="Products in this order" rows={o.lines} id={(l) => l.variant_id} columns={[{ head: "Product", cell: (l) => <>{l.title}<br /><span className="small soft">{l.sku}</span></> }, { head: "Price", right: true, cell: (l) => <Amount of={l.unit} /> }, { head: "Ordered", right: true, cell: (l) => l.quantity }, { head: "Sent", right: true, cell: (l) => l.dispatched }, { head: "Returned", right: true, cell: (l) => l.returned }, { head: "GST", right: true, cell: (l) => percent(l.tax_rate_bp) }, { head: "Total", right: true, cell: (l) => <Amount of={l.total} /> }]} />
@@ -71,7 +75,7 @@ function Detail({ order: o }: { order: Order }) {
           <Card title="History"><ol className={s.history}>{[...o.events].reverse().map((e, i) => <li key={i}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.text}</span><span className="soft">{e.actor}</span></li>)}</ol>{write && <AddNote order={o} />}</Card>
         </div>
         <div className={`${ui.stack} ${ui.loose}`}>
-          <Card title="Money"><dl className={s.sums}><dt>Products</dt><dd><Amount of={o.subtotal} /></dd>{o.discount.amount !== 0 && <><dt>Discount</dt><dd><Amount of={{ ...o.discount, amount: -Math.abs(o.discount.amount) }} /></dd></>}<dt>Delivery</dt><dd><Amount of={o.shipping_cost} /></dd><dt>GST in this order</dt><dd><Amount of={o.tax} /></dd><dt className="strong">Total</dt><dd className="strong"><Amount of={o.total} /></dd>{o.refunded.amount > 0 && <><dt>Refunded</dt><dd><Amount of={{ ...o.refunded, amount: -o.refunded.amount }} /></dd></>}</dl>{way?.state === "sent" && <Note tone="wait">A refund is on its way. It counts as refunded when the payment service has taken it, usually within a minute.</Note>}
+          <Card title="Money"><dl className={s.sums}><dt>Products</dt><dd><Amount of={o.subtotal} /></dd>{o.discount.amount !== 0 && <><dt>Discount</dt><dd><Amount of={{ ...o.discount, amount: -Math.abs(o.discount.amount) }} /></dd></>}<dt>Delivery</dt><dd><Amount of={o.shipping_cost} /></dd><dt>GST in this order</dt><dd><Amount of={o.tax} /></dd><dt className="strong">Total</dt><dd className="strong"><Amount of={o.total} /></dd>{o.refunded.amount > 0 && <><dt>Refunded</dt><dd><Amount of={{ ...o.refunded, amount: -o.refunded.amount }} /></dd></>}{taken > 0 && <><dt>Taken back by the bank</dt><dd><Amount of={{ ...o.total, amount: -taken }} /></dd></>}</dl>{way?.state === "sent" && <Note tone="wait">A refund is on its way. It counts as refunded when the payment service has taken it, usually within a minute.</Note>}
             <Proof title="Why this total" rows={[...o.steps.map((x) => ({ label: x.label, value: <Amount of={x.amount} /> })), { label: "Total", value: <Amount of={o.total} />, sum: true }]} /><p className="small soft">{METHOD[o.payment_method]}</p></Card>
           <Card title="Customer">{o.email ? <a href={`mailto:${o.email}`}>{o.email}</a> : <p className="soft">Your account may not see who bought this. It needs the permission “See customers”.</p>}{o.shipping.name && <AddressText of={o.shipping} />}{o.billing?.name && <div><h3 className="small soft">Bills to</h3><AddressText of={o.billing} /></div>}<KeyValues rows={[["GSTIN", o.gstin], ["PO number", o.po_number], ["Account", o.organisation && <Link to={`/trade/${o.organisation.id}`}>{o.organisation.name}</Link>]]} /></Card>
         </div>
@@ -83,6 +87,12 @@ function Detail({ order: o }: { order: Order }) {
       {ask === "paid" && <RecordPayment order={o} onClose={close} />}
     </Page>
   );
+}
+/** Money that the buyer still waits for. Asking again names the payment, because an order can have been charged twice. */
+function RefusedRefund({ order: o, of: r }: { order: Order; of: Order["refused_refunds"][number] }) {
+  const say = useToast(), fresh = useFresh(), { can } = useStaff();
+  const send = useSend(staff.refund, { again: fresh.again, refresh: REFRESH, done: () => say(`${format(r.amount)} is on its way back.`) });
+  return <><Note tone="bad" action={can("orders:refund") && <Button busy={send.busy} onClick={() => fresh.ask(() => void send.run(o.id, { amount: r.amount, reason: "Asked again after the payment service refused it", restock: false, payment_id: r.payment_id }))}>Refund again</Button>}>The payment service refused to send back {format(r.amount)}. The customer does not have this money yet.</Note><Failure error={send.error} />{fresh.dialog}</>;
 }
 const Parcel = ({ of: p, onDeliver, busy }: { of: Shipment; onDeliver: (() => void) | null; busy: boolean }) => <li><div><b>{p.carrier}</b> <span className="num">{p.tracking ?? "No tracking number"}</span><br /><span className="small soft">Left {moment(p.dispatched_at)}{p.delivered_at && `, delivered ${moment(p.delivered_at)}`}</span></div>{p.delivered_at ? <Tag tone="ok">Delivered</Tag> : onDeliver ? <Button busy={busy} onClick={onDeliver}>Mark as delivered</Button> : <Tag tone="go">On the way</Tag>}</li>;
 
@@ -147,13 +157,13 @@ function Refund({ order: o, most, way, onClose }: { order: Order; most: number; 
   );
 }
 const NEXT: Partial<Record<Return["state"], [Return["state"], string][]>> = { requested: [["approved", "Approve"], ["rejected", "Refuse"]], approved: [["received", "It arrived"]], received: [["refunded", "Refund"]] };
-/** `unpaid` says how much came back of an order that nobody has paid. */
-function ReturnActions({ of: r, most, currency, unpaid }: { of: Return; most: number; currency: string; unpaid: "all" | "part" | null }) {
+/** `unpaid` says how much came back of an order that nobody has paid, or "none" when no money is left to return. */
+function ReturnActions({ of: r, most, currency, unpaid }: { of: Return; most: number; currency: string; unpaid: "all" | "part" | "none" | null }) {
   const say = useToast(), fresh = useFresh(), { can } = useStaff(), [open, setOpen] = useState<"arrived" | "paying" | null>(null), [restock, setRestock] = useState(true), [amount, setAmount] = useState<Money | null>(null);
   const send = useSend(staff.saveReturn, { again: fresh.again, refresh: REFRESH, done: (_a, _id, body) => { setOpen(null); say(body.state === "refunded" ? body.refund ? `${format(body.refund)} is on its way back.` : "Return closed." : `Return: ${RETURN[body.state][1].toLowerCase()}.`); } });
   const steps = (NEXT[r.state] ?? []).filter(([to]) => to !== "refunded" || can("orders:refund")), close = () => { send.clear(); setOpen(null); };
   if (r.state === "received" && unpaid === "part") return <p className="small soft">Nobody has paid this order yet. Record the payment first, then refund what came back.</p>;
-  if (r.state === "received" && unpaid === "all") return can("orders:refund") ? <div className={ui.row}><Button busy={send.busy} onClick={() => fresh.ask(() => void send.run(r.id, { state: "refunded" }))}>Close, nothing was paid</Button><Failure error={send.error} />{fresh.dialog}</div> : null;
+  if (r.state === "received" && (unpaid === "all" || unpaid === "none")) return can("orders:refund") ? <div className={ui.row}><Button busy={send.busy} onClick={() => fresh.ask(() => void send.run(r.id, { state: "refunded" }))}>{unpaid === "all" ? "Close, nothing was paid" : "Close, no money is left to return"}</Button><Failure error={send.error} />{fresh.dialog}</div> : null;
   return (
     <div className={ui.row}>{steps.map(([to, label]) => <Button key={to} busy={send.busy} onClick={() => to === "refunded" ? setOpen("paying") : to === "received" ? setOpen("arrived") : void send.run(r.id, { state: to })}>{label}</Button>)}{!open && <Failure error={send.error} />}
       {open === "arrived" && <Dialog title="Did it arrive?" open onClose={close}><p>{r.lines.reduce((n, l) => n + l.quantity, 0)} items. The next step is the refund.</p><Check label="Put the items back in stock" hint="Leave it out when they cannot be sold again." checked={restock} onChange={(e) => setRestock(e.target.checked)} /><Failure error={send.error} /><div className={ui.dfoot}><Button onClick={close}>Go back</Button><Button look="primary" busy={send.busy} onClick={() => void send.run(r.id, { state: "received", restock })}>It arrived</Button></div></Dialog>}

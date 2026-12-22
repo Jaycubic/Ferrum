@@ -51,6 +51,7 @@ const DEFINER_FUNCTIONS: &[&str] = &[
     "tenancy.end_export(uuid, boolean, bigint, bigint)",
     "tenancy.erase_from(text, integer)",
     "tenancy.export_page(text, jsonb, integer)",
+    "tenancy.has_module(text)",
     "tenancy.lock_usage()",
     "tenancy.note_failure(text)",
     "tenancy.own_exports()",

@@ -122,7 +122,8 @@ test("nothing jumps while a page loads slowly", async ({ page }) => {
 test("a state that the pincode is not in is named at both fields", async ({ page }) => {
   await addOne(page); await page.goto("/checkout"); await fillAddress(page);
   const said = page.getByText("411001 is not in Karnataka. Correct the pincode or the state.");
-  await page.getByLabel("State").selectOption({ label: "Karnataka" }); await page.getByLabel("State").blur();
+  // A person is in the list when they choose from it. Playwright chooses without going there, and then nothing is left.
+  await page.getByLabel("State").focus(); await page.getByLabel("State").selectOption({ label: "Karnataka" }); await page.getByLabel("State").blur();
   await expect(said).toHaveCount(2); await expect(page.getByLabel("State")).toHaveAttribute("aria-invalid", "true"); await sound(page);
   await page.getByLabel("State").selectOption({ label: "Maharashtra" }); await expect(said).toHaveCount(0);
 });

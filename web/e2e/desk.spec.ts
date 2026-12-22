@@ -192,3 +192,18 @@ test("cash from the courier is recorded after a fresh sign-in", async ({ page })
   await page.getByRole("dialog").getByRole("button", { name: /^Record ₹/ }).click(); await confirmItIsYou(page);
   await expect(page.getByText("Payment recorded.")).toBeVisible(); await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0);
 });
+test("a refund that the gateway refused is sent again", async ({ page }) => {
+  await signInToDesk(page); await page.getByRole("link", { name: /refused refunds? to send again/ }).click();
+  await expect(page.getByRole("button", { name: "Refund refused" })).toHaveAttribute("aria-pressed", "true"); await sound(page);
+  // Each project sends one of the two again.
+  await page.getByRole("table").getByRole("link", { name: /^LK-/ }).first().click();
+  await expect(page.getByText(/The payment service refused to send back ₹/)).toBeVisible(); await expect(page.getByText("Cancelled", { exact: true })).toBeVisible(); await sound(page);
+  await page.getByRole("button", { name: "Refund again" }).click(); await confirmItIsYou(page);
+  await expect(page.getByText("Refund on its way", { exact: true })).toBeVisible(); await expect(page.getByRole("button", { name: "Refund again" })).toHaveCount(0);
+  await expect(page.getByText("Refunded", { exact: true }).first()).toBeVisible(); await expect(page.getByText("Refund on its way", { exact: true })).toHaveCount(0);
+});
+test("an order whose money the bank took back is not sent", async ({ page }) => {
+  await signInToDesk(page); await page.goto("/desk/orders?q=LK-20383"); await page.getByRole("link", { name: "LK-20383" }).click();
+  await expect(page.getByText(/The buyer's bank took back ₹.* do not send its products/)).toBeVisible(); await sound(page);
+  await expect(page.getByRole("button", { name: "Dispatch" })).toHaveCount(0); await expect(page.getByRole("button", { name: "Refund", exact: true })).toHaveCount(0);
+});

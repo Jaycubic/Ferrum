@@ -43,6 +43,8 @@ function useOut() { const client = useQueryClient(); return useSend(shop.signOut
 function Apply({ brand, email }: { brand: string; email: string }) {
   const client = useQueryClient(), out = useOut(), form = useForm({ name: "", gstin: "", phone: "", kind: "buyer" }, (v) => ({ name: !v.name.trim() && "Type the registered name of your business.", gstin: v.gstin !== "" && !isGstin(v.gstin) && "This GSTIN does not pass its check.", phone: !isPhone(v.phone) && "Type a 10-digit phone number." }));
   const send = useSend(trade.apply, { done: () => client.invalidateQueries({ queryKey: keyOf(trade.me()) }) });
+  // Somebody whom another website signed in has not shown yet that the address is theirs. What they typed stays.
+  if (hasCode(send.error, "address_not_proven")) return <Gate brand={brand} title="Confirm your email"><p>Before you apply, show that <b>{email}</b> is yours. Sign in with a code, and then send your application.</p><CodeSignIn onDone={() => send.clear()} /></Gate>;
   return (
     <Gate brand={brand} title="Apply for a trade account">
       <p>You are signed in as <b>{email}</b>. We check each business before we show contract prices.</p>

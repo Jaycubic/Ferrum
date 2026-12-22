@@ -51,7 +51,7 @@ export const askTakeout = () => post<{ id: Id }>("/v1/takeouts");
 /** Works once: the server deletes the file while it sends it. */
 export const downloadTakeout = (id: Id): Call<Blob> => ({ ...unkeyed(post<Blob>(at("v1", "takeouts", id, "download"))), file: true });
 
-export const orders = (q: { state?: OrderState | ""; q?: string; from?: string; to?: string; after?: string; limit?: number }) => get<Page<Order>>("/v1/orders", q);
+export const orders = (q: { state?: OrderState | ""; q?: string; from?: string; to?: string; refused_refunds?: true | undefined; after?: string; limit?: number }) => get<Page<Order>>("/v1/orders", q);
 export const order = (id: Id) => get<Order>(at("v1", "orders", id));
 export const orderCounts = () => get<Partial<Record<OrderState, number>>>("/v1/orders/counts");
 /** Only staff see a note. */
@@ -59,7 +59,7 @@ export const addNote = (id: Id, text: string) => post<Order>(at("v1", "orders", 
 export const dispatchOrder = (id: Id, body: { carrier: string; tracking: string | null; lines: Lines }) => post<Order>(at("v1", "orders", id, "shipments"), body);
 export const deliver = (id: Id, shipment_id: Id) => post<Order>(at("v1", "orders", id, "deliver"), { shipment_id });
 export const cancel = (id: Id, reason: string) => post<Order>(at("v1", "orders", id, "cancel"), { reason });
-export const refund = (id: Id, body: { amount: Money; reason: string; restock: boolean }) => post<Order>(at("v1", "orders", id, "refunds"), body);
+export const refund = (id: Id, body: { amount: Money; reason: string; restock: boolean; payment_id?: Id }) => post<Order>(at("v1", "orders", id, "refunds"), body);
 /** An organisation's order on credit needs the bank's reference; cash on delivery has none. */
 export const paymentReceived = (id: Id, reference?: string) => post<Order>(at("v1", "orders", id, "payment-received"), reference === undefined ? undefined : { reference });
 export const payments = (q: { order_id?: Id; state?: Payment["state"]; after?: string } = {}) => get<Page<Payment>>("/v1/payments", q);
