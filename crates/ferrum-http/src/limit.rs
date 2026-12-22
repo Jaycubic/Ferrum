@@ -48,6 +48,10 @@ pub const SIGN_UPS: Rule = Rule::new("sign-ups", 20, ms(180_000));
 pub const CALLER_EXPORT: Rule = Rule::new("caller export", 10, ms(60_000));
 /// Members that one customer adds to an organisation. Each gets a mail.
 pub const CUSTOMER_INVITE: Rule = Rule::new("customer invite", 20, ms(60_000));
+/// Extensions that a shop adds, and trial runs of them. Both take processor time that
+/// all shops share, and a person who writes a rule needs only a few.
+pub const TENANT_UPLOAD: Rule = Rule::new("tenant upload", 10, ms(30_000));
+pub const TENANT_TRIAL: Rule = Rule::new("tenant trial", 10, ms(6_000));
 /// One key, member of staff or customer.
 pub const CALLER: Rule = Rule::new("caller", 600, ms(10));
 /// One shop, so that a busy one leaves room for the others.

@@ -5,10 +5,12 @@
 //! network, no files, no clock and no random numbers. The same input therefore
 //! always gives the same output.
 
-use std::sync::LazyLock;
+use std::collections::HashSet;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::Semaphore;
+use uuid::Uuid;
 use wasmi::{
     CompilationMode, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store,
     StoreLimits, StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, WasmParams,
@@ -30,12 +32,37 @@ const MAX_DEPTH: usize = 500;
 const MAX_STACK: usize = 512 * 1024;
 /// How many modules run at once, so that they cannot take every thread.
 const SLOTS: usize = 4;
+/// How long to wait for one of them. Only other shops can cause it, one run each, so
+/// it says nothing about the extension.
+const MAX_WAIT: Duration = Duration::from_secs(5);
 
 const MEMORY: &str = "memory";
 const ALLOC: &str = "ferrum_alloc";
 const RUN: &str = "ferrum_run_v1";
 
 static RUNNING: Semaphore = Semaphore::const_new(SLOTS);
+/// The shops whose code runs now, or waits for a slot.
+static TURNS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
+
+/// The right of one shop to run its code. There is one for each shop, so a shop with
+/// many visitors and slow rules can take one slot and never all of them.
+pub(crate) struct Turn(Uuid);
+
+impl Turn {
+    /// `None` while the shop's code runs elsewhere. It does not wait, so that no
+    /// queue of one shop builds up in front of the slots.
+    pub(crate) fn take(tenant: Uuid) -> Option<Arc<Self>> {
+        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.insert(tenant).then(|| Arc::new(Self(tenant)))
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.remove(&self.0);
+    }
+}
 
 static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
     let mut config = Config::default();
@@ -111,21 +138,41 @@ pub fn compile(wasm: &[u8]) -> Result<Module, Fault> {
     Ok(module)
 }
 
-/// Runs a module away from the threads that serve requests.
-pub async fn run(module: Module, input: Vec<u8>) -> Result<Ran, Fault> {
-    let work = async {
-        let permit = RUNNING.acquire().await.map_err(|_| Fault::System)?;
-        tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            run_here(&module, &input)
-        })
+/// A run that ended, well or not.
+pub(crate) struct Done {
+    pub answer: Result<Ran, Fault>,
+    /// How long the shop's own code ran, without waiting and compiling.
+    pub took: Duration,
+}
+
+/// Runs a module away from the threads that serve requests. `None` if there was no
+/// slot for it. Whoever calls this holds no database connection: a server has few.
+pub(crate) async fn run(
+    turn: &Arc<Turn>,
+    module: impl FnOnce() -> Result<Module, Fault> + Send + 'static,
+    input: Vec<u8>,
+) -> Option<Done> {
+    let slot = tokio::time::timeout(MAX_WAIT, RUNNING.acquire())
         .await
-        .map_err(|_| Fault::System)?
+        .ok()?
+        .ok()?;
+    let turn = Arc::clone(turn);
+    let work = tokio::task::spawn_blocking(move || {
+        // Both are given back when the code has really stopped, even if the visitor
+        // left long before.
+        let _held = (slot, turn);
+        let module = module()?;
+        let began = Instant::now();
+        // The run watches the clock itself.
+        let answer = run_here(&module, &input);
+        Ok((answer, began.elapsed()))
+    });
+    let (answer, took) = match work.await {
+        Ok(Ok(done)) => done,
+        Ok(Err(fault)) => (Err(fault), Duration::ZERO),
+        Err(_) => (Err(Fault::System), Duration::ZERO),
     };
-    // The run watches the clock itself. This limit also covers waiting for a turn.
-    tokio::time::timeout(MAX_TIME * 2, work)
-        .await
-        .map_err(|_| Fault::Time)?
+    Some(Done { answer, took })
 }
 
 fn run_here(module: &Module, input: &[u8]) -> Result<Ran, Fault> {
@@ -278,7 +325,12 @@ mod tests {
                                 (i64.extend_i32_u (local.get $len)))";
 
     async fn run_body(body: &str) -> Result<Ran, Fault> {
-        run(compile(&module(body)).unwrap(), b"{\"a\":1}".to_vec()).await
+        let turn = Turn::take(Uuid::now_v7()).unwrap();
+        let module = compile(&module(body)).unwrap();
+        run(&turn, move || Ok(module), b"{\"a\":1}".to_vec())
+            .await
+            .unwrap()
+            .answer
     }
 
     #[tokio::test]
@@ -287,6 +339,34 @@ mod tests {
         assert_eq!(first.output, b"{\"a\":1}");
         assert!(first.fuel_used > 0 && first.fuel_used < 1_000, "{first:?}");
         assert_eq!(run_body(ECHO).await.unwrap(), first);
+    }
+
+    #[tokio::test]
+    async fn a_shop_has_one_turn_until_its_code_has_stopped() {
+        let shop = Uuid::now_v7();
+        let turn = Turn::take(shop).unwrap();
+        assert!(Turn::take(shop).is_none());
+        assert!(Turn::take(Uuid::now_v7()).is_some());
+        let slow = compile(&module("(loop $again (br $again)) i64.const 0")).unwrap();
+        let (tell, started) = tokio::sync::oneshot::channel();
+        let begin = move || {
+            let _ = tell.send(());
+            std::thread::sleep(Duration::from_millis(300));
+            Ok(slow)
+        };
+        let visitor = tokio::spawn(async move { run(&turn, begin, vec![]).await.is_some() });
+        started.await.unwrap();
+        // The visitor leaves, and the code goes on.
+        visitor.abort();
+        assert!(visitor.await.is_err());
+        assert!(Turn::take(shop).is_none());
+        for _ in 0..500 {
+            if Turn::take(shop).is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the turn never came back");
     }
 
     #[tokio::test]

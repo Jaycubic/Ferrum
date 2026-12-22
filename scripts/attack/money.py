@@ -208,9 +208,11 @@ def wrong_and_repeated_payment(target):
         reply = pay(target, body, sign(body, secret))
         hold(reply.status in (200, 204, 400), f"{change}: {reply}")
         hold(state_of(target) != "paid", f"a payment with {change} paid the order")
-    old = captured(target, at=int(time.time()) - 3 * 86_400)
+    # Ferrum takes a message for three days: the gateway repeats one for a day. Exactly
+    # three days is still inside, so this is a little more.
+    old = captured(target, at=int(time.time()) - 3 * 86_400 - 60)
     pay(target, old, sign(old, secret))
-    hold(state_of(target) != "paid", "a message three days old paid the order")
+    hold(state_of(target) != "paid", "a message more than three days old paid the order")
     body, event = captured(target), str(uuid.uuid4())
     replies = together([lambda: pay(target, body, sign(body, secret), event)] * 6)
     hold(any(r.ok for r in replies), f"the honest message was refused: {replies[0]}")

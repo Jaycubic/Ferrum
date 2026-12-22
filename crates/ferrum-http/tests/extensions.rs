@@ -8,6 +8,7 @@ use axum::http::Request;
 use ferrum_http::Settings;
 use reach_support::{Reply, Shops, shops};
 use serde_json::{Value, json};
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 /// Answers with its input.
@@ -212,4 +213,75 @@ async fn a_trial_with_an_impossible_cart_is_refused() {
             .await
             .is(422, "invalid_body");
     }
+}
+
+#[tokio::test]
+async fn trials_and_uploads_are_limited() {
+    let shops = shops(Settings::default()).await;
+    let one = add(&shops, &shops.key, "name=a&hook=discount", echo()).await;
+    let path = format!("/v1/extensions/{}/try", one.json()["id"].as_str().unwrap());
+    let mut last = 200;
+    for _ in 0..40 {
+        let tried = shops.call(&shops.key, "POST", &path, trial()).await;
+        last = tried.status.as_u16();
+        if last != 200 {
+            tried.is(429, "too_many_requests");
+            break;
+        }
+    }
+    assert_eq!(last, 429);
+    for n in 0..40 {
+        let query = format!("name=n{n}&hook=discount");
+        let added = add(&shops, &shops.key, &query, echo()).await;
+        last = added.status.as_u16();
+        if last != 201 {
+            added.is(429, "too_many_requests");
+            break;
+        }
+    }
+    assert_eq!(last, 429);
+    // The neighbour has its own share.
+    let theirs = add(&shops, &shops.other, "name=a&hook=discount", echo()).await;
+    assert_eq!(theirs.status, 201, "{}", theirs.text);
+}
+
+#[tokio::test]
+async fn a_plan_without_extensions_takes_no_new_ones() {
+    let shops = shops(Settings::default()).await;
+    let mut paths = Vec::new();
+    for query in ["name=on&hook=discount", "name=off&hook=discount"] {
+        let added = add(&shops, &shops.key, query, echo()).await.json();
+        paths.push(format!("/v1/extensions/{}", added["id"].as_str().unwrap()));
+    }
+    let put = async |path: &str, body: &str| {
+        let body = body.to_owned();
+        shops.call(&shops.key, "PUT", path, body).await
+    };
+    assert_eq!(put(&paths[0], r#"{"active":true}"#).await.status, 200);
+    let mut owner = sqlx::PgConnection::connect(&shops.t.owner_url)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE tenancy.shop SET plan = 'trial' WHERE tenant_id = $1")
+        .bind(shops.a.0)
+        .execute(&mut owner)
+        .await
+        .unwrap();
+
+    add(&shops, &shops.key, "name=new&hook=discount", echo())
+        .await
+        .is(403, "not_in_plan");
+    put(&paths[1], r#"{"active":true}"#)
+        .await
+        .is(403, "not_in_plan");
+    shops
+        .call(&shops.key, "POST", &format!("{}/try", paths[0]), trial())
+        .await
+        .is(403, "not_in_plan");
+    // What runs stays on until somebody switches it off.
+    let list = shops.call(&shops.key, "GET", "/v1/extensions", "").await;
+    assert_eq!(list.json()[0]["active"], true);
+    assert_eq!(put(&paths[0], r#"{"active":false}"#).await.status, 200);
+    // Another shop on the plan `own` is not affected.
+    let theirs = add(&shops, &shops.other, "name=a&hook=discount", echo()).await;
+    assert_eq!(theirs.status, 201, "{}", theirs.text);
 }

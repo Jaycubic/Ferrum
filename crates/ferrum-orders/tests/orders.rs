@@ -8,8 +8,8 @@ use ferrum_kernel::Currency;
 use ferrum_orders::invoice::{InvoiceKind, of_order};
 use ferrum_orders::{
     Asked, Audience, Decision, Filter, NewOrder, OrderError, OrderState, Owner, Party,
-    PaymentState, approve, ask, bought, cart, details, erase, export, find, find_by_token, list,
-    price, reject,
+    PaymentState, Rules, approve, ask, bought, cart, details, erase, export, find, find_by_token,
+    list, price, reject,
 };
 use ferrum_payments::Method;
 use ferrum_pricing::{PricingError, Tier, base_list, set_tiers};
@@ -86,7 +86,11 @@ async fn the_price_is_made_here_and_never_taken() {
             pincode: Some("400001"),
             price_list: None,
         };
-        price(&mut tx, &shop.vault, &asked).await.unwrap().quote
+        price(&mut tx, &shop.vault, &asked, &mut Rules::default())
+            .await
+            .unwrap()
+            .unwrap()
+            .quote
     };
     order.agreed = quote.total;
     order.quote = Some(quote.clone());
@@ -574,7 +578,10 @@ async fn the_cart_joins_the_customers_cart() {
         .unwrap()
         .unwrap();
     assert_eq!(mine, phone.id);
-    let seen = cart::read(&mut tx, vault, mine).await.unwrap();
+    let seen = cart::read(&mut tx, vault, mine, &mut Rules::default())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(seen.lines.len(), 2);
     assert_eq!(seen.quote.unwrap().total, inr(3 * 11_800 + 5 * 1_000));
     // The next person at this computer.
@@ -585,7 +592,10 @@ async fn the_cart_joins_the_customers_cart() {
     cart::set_pincode(&mut tx, mine, Some("400001"))
         .await
         .unwrap();
-    let seen = cart::read(&mut tx, vault, mine).await.unwrap();
+    let seen = cart::read(&mut tx, vault, mine, &mut Rules::default())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(seen.quote.unwrap().shipping, inr(DELIVERY));
     assert!(
         cart::set_coupon(&mut tx, vault, mine, Some("NOPE"))
@@ -832,7 +842,7 @@ async fn an_order_of_one_shop_cannot_use_another_shops_goods() {
     Shop::set_up(&shop.t, &b).await;
     let order = shop.order(&[(shirt, 1)], Method::Test);
     let mut tx = shop.t.db.tenant_tx(&b, "test").await.unwrap();
-    let refused = ask(&mut tx, &shop.vault, &order).await;
+    let refused = ask(&mut tx, &shop.vault, &order, &mut Rules::default()).await;
     assert!(matches!(
         refused,
         Err(OrderError::Pricing(PricingError::NotSold(_)))

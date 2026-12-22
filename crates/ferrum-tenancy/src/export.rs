@@ -331,14 +331,14 @@ mod tests {
 
     #[test]
     fn secrets_are_recognised_by_their_columns() {
-        for secret in [
+        for column in [
             "sealed_totp",
             "hook_secret_sealed",
             "code_hash",
             "email_index",
             "token_hash",
         ] {
-            assert!(is_secret(secret), "{secret}");
+            assert!(is_secret(column), "{column}");
         }
         for plain in ["tenant_id", "hash", "signature", "title", "sku"] {
             assert!(!is_secret(plain), "{plain}");

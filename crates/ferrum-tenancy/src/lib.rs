@@ -46,6 +46,8 @@ pub enum TenancyError {
     Erasing,
     #[error("the plan has no room for more {0}")]
     Limit(&'static str),
+    #[error("the plan does not include {0}")]
+    NotInPlan(&'static str),
     #[error("an export is already waiting or ready")]
     ExportOpen,
     #[error("this key was used for another request")]

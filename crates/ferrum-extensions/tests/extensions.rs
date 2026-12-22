@@ -4,8 +4,8 @@
 use ferrum_db::test_support::{self, TestDb};
 use ferrum_db::{TenantScope, TenantTx};
 use ferrum_extensions::{
-    Cart, CartLine, Extension, ExtensionError, Hook, NewExtension, OnError, check, create, delete,
-    list, load, proposed_discounts, proposed_shipping, try_out, update, validate_cart,
+    Answers, Cart, CartLine, Discount, Extension, ExtensionError, Hook, NewExtension, OnError,
+    Refusal, Shipping, check, create, delete, list, load, prepare, record, try_out, update,
 };
 use ferrum_kernel::{Currency, Money, Qty, VariantId};
 use serde_json::{Value, json};
@@ -94,6 +94,34 @@ async fn add(t: &TestDb, scope: &TenantScope, name: &str, hook: Hook, wasm: Vec<
     let added = update(&mut tx, added.id, true, None).await.unwrap();
     tx.commit().await.unwrap();
     added
+}
+
+/// Asks and records in one transaction. The server never holds one while code runs.
+async fn answers(tx: &mut TenantTx, hook: Hook, cart: &Cart) -> Result<Answers, ExtensionError> {
+    let Some(work) = prepare(tx, hook, cart).await? else {
+        return Ok(Answers::default());
+    };
+    let answers = work.run().await?;
+    record(tx, &answers.failures).await?;
+    Ok(answers)
+}
+
+async fn proposed_discounts(
+    tx: &mut TenantTx,
+    cart: &Cart,
+) -> Result<Vec<Discount>, ExtensionError> {
+    Ok(answers(tx, Hook::Discount, cart).await?.discounts)
+}
+
+async fn proposed_shipping(
+    tx: &mut TenantTx,
+    cart: &Cart,
+) -> Result<Option<Shipping>, ExtensionError> {
+    Ok(answers(tx, Hook::Shipping, cart).await?.shipping)
+}
+
+async fn validate_cart(tx: &mut TenantTx, cart: &Cart) -> Result<Vec<Refusal>, ExtensionError> {
+    Ok(answers(tx, Hook::Validate, cart).await?.refusals)
 }
 
 async fn last_error(t: &TestDb, scope: &TenantScope, id: Uuid) -> Option<String> {
@@ -348,4 +376,33 @@ async fn a_cart_that_makes_no_sense_is_the_callers_mistake() {
         let got = proposed_discounts(&mut begin(&t, &a).await, &cart).await;
         assert!(matches!(got, Err(ExtensionError::Invalid(_))));
     }
+}
+
+/// One shop has one turn, for buyers and trials together, and another shop has its own.
+#[tokio::test]
+async fn a_busy_shop_is_told_so_and_another_shop_is_not() {
+    let t = test_support::fresh().await;
+    let (a, b) = (t.tenant("a").await, t.tenant("b").await);
+    let slow = add(&t, &a, "slow", Hook::Validate, endless()).await;
+    let fine = says(r#"{"refusals":[]}"#);
+    add(&t, &b, "fine", Hook::Validate, fine).await;
+    let cart = cart(&[1]);
+    let work = async |scope| {
+        let work = prepare(&mut begin(&t, scope).await, Hook::Validate, &cart).await;
+        work.unwrap().unwrap()
+    };
+    let (first, second, theirs) = (work(&a).await, work(&a).await, work(&b).await);
+    let trial = load(&mut begin(&t, &a).await, slow.id).await.unwrap();
+    let (first, second, trial, theirs) = tokio::join!(
+        first.run(),
+        second.run(),
+        try_out(&trial, &cart),
+        theirs.run()
+    );
+    // It ran and failed, which refuses the order. The others did not run at all.
+    assert_eq!(first.unwrap().refusals.len(), 1);
+    assert!(matches!(second, Err(ExtensionError::Busy)));
+    assert!(matches!(trial, Err(ExtensionError::Busy)));
+    let theirs = theirs.unwrap();
+    assert!(theirs.refusals.is_empty() && theirs.failures.is_empty());
 }

@@ -6,6 +6,8 @@
 mod fake;
 #[path = "orders/reports.rs"]
 mod reports;
+#[path = "orders/rules.rs"]
+mod rules;
 #[path = "orders/trade.rs"]
 mod trade;
 

@@ -14,6 +14,7 @@ import json
 import re
 import secrets
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -30,12 +31,13 @@ GET /v1/settings/shop settings:read; PUT /v1/settings/shop settings:write; PUT /
 POST /v1/embed-tokens settings:write; GET /v1/webhooks webhooks:manage; POST /v1/webhooks webhooks:manage
 DELETE /v1/webhooks/{id} webhooks:manage; POST /v1/webhooks/{id}/test webhooks:manage
 GET /v1/exports/products.csv reports:export; POST /v1/staff staff:manage; POST /v1/session; GET /v1/session -; DELETE /v1/session
-POST /v1/session/fresh -; GET /v1/orders orders:read; GET /v1/orders/{id} orders:read
+POST /v1/session/fresh -; GET /v1/orders orders:read; GET /v1/orders/counts orders:read; GET /v1/orders/{id} orders:read
 POST /v1/orders/{id}/payment-received orders:write; POST /v1/orders/{id}/refunds orders:refund
 GET /shop/info; GET /shop/products; GET /shop/products/{slug}; GET /shop/cart; PUT /shop/cart/lines/{variant_id}; PUT /shop/cart/coupon
-POST /shop/checkout; GET /shop/orders/{number}; GET /shop/orders/{number}/invoice; POST /shop/orders/{number}/cancel
+POST /shop/checkout; GET /shop/orders/{number}; GET /shop/orders/{number}/invoice; GET /shop/orders/{number}/credit-notes; POST /shop/orders/{number}/cancel
 POST /shop/session; POST /shop/session/code; GET /shop/me customer; POST /shop/test-payments/{id}; POST /hooks/razorpay/{tenant_id}
 GET /trade/catalog member; POST /trade/quote member; POST /trade/orders member; GET /console/tenants operator; POST /console/session
+POST /v1/invites/{token}; POST /console/invites/{token}; POST /console/invites/{token}/confirm
 """
 PERMISSIONS = sorted({w for w in ROUTES.replace(";", " ").split() if re.fullmatch(r"\w+:\w+", w)})
 JSON, CORS = "application/json", "Access-Control-Allow-Origin"
@@ -120,7 +122,9 @@ class Shops:
     def __init__(self, weak=(), variants=5):
         self.weak, self.lock = set(weak), threading.RLock()
         self.tenants = [Tenant("north", variants), Tenant("south", variants)]
-        self.tries = {}
+        self.tries, self.codes = {}, {}
+        with tempfile.NamedTemporaryFile(prefix="mock-mail-", delete=False) as file:
+            self.mail = file.name
         self.demo = {"version": 1, "tenants": [t.demo() for t in self.tenants]}
 
 
@@ -255,6 +259,8 @@ class Handler(BaseHTTPRequestHandler):
         for method, template, name, permission in TABLE:
             match = re.fullmatch(re.sub(r"\{\w+\}", "([^/]+)", template).replace(".csv", r"\.csv"), path)
             if match and method == self.command:
+                if template.startswith("/console/") and "console" not in self.weak:
+                    need((self.headers.get("Host") or "").rsplit(":", 1)[0] == "console.localhost", 404, "not_found")
                 if permission and permission not in ("customer", "member", "operator"):
                     self.t = self.staff(permission)
                 elif permission == "operator":
@@ -268,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
                         need(permission == "customer" or self.cookies()["customer"] in who[2:], 403, "forbidden")
                 return getattr(self, name)(*match.groups())
         page = {"/": "Shop", "/checkout": "Checkout", "/cart": "Cart", "/desk": "Desk", "/trade-desk": "Trade", "/operator": "Console"}
+        if path == "/operator" and "console" not in self.weak:
+            need(self.headers.get("Host") == "console.localhost", 404, "not_found")
         slug = path.removeprefix("/p/")
         if self.command == "GET" and (path in page or path.startswith("/p/")):
             title = next((p["title"] for p in self.tenant().products.values() if p["slug"] == slug), page.get(path, "?"))
@@ -485,6 +493,9 @@ class Handler(BaseHTTPRequestHandler):
     def get_v1_orders(self):
         return self.page(self.t.orders.values())
 
+    def get_v1_orders_counts(self):
+        return 200, {"placed": len(self.t.orders)}
+
     def get_v1_orders_id(self, one):
         found = next((o for o in self.t.orders.values() if o["id"] == one), None)
         need(found, 404, "not_found")
@@ -590,16 +601,30 @@ class Handler(BaseHTTPRequestHandler):
         need(order and (token == order["token"] or "receipt" in self.weak), 404, "not_found")
         return 200, {k: v for k, v in order.items() if k != "token"}
 
-    get_shop_orders_number_invoice = post_shop_orders_number_cancel = get_shop_orders_number
+    get_shop_orders_number_invoice = get_shop_orders_number_credit_notes = post_shop_orders_number_cancel = get_shop_orders_number
 
     def post_shop_session_code(self):
-        self.read()
+        (email,) = fields(self.json(), "email")
+        code = f"{secrets.randbelow(1_000_000):06}"
+        with self.shops.lock, open(self.shops.mail, "a", encoding="utf-8") as file:
+            self.shops.codes[email] = [code, 0]
+            file.write(f'INFO mail to="{email}" subject="{code} is your code for {self.t.slug}" text="..."\n')
         return 204, None
 
     def post_shop_session(self):
-        fields(self.json(), "email", "code")
-        self.limited("code")
-        raise Problem(401, "wrong_code")
+        email, code = fields(self.json(), "email", "code")
+        with self.shops.lock:
+            known = self.shops.codes.get(email, ["", 0])
+            known[1] += 1
+            need(known[0] == code and (known[1] <= 5 or "code" in self.weak), 401, "wrong_code")
+            del self.shops.codes[email]
+        return 200, {"email": email}
+
+    def post_v1_invites_token(self, token):
+        need("invitation" in self.weak, 404, "not_found")
+        return 200, {}
+
+    post_console_invites_token = post_console_invites_token_confirm = post_v1_invites_token
 
     def get_shop_me(self):
         return 200, {"email": self.t.customers[self.cookies()["customer"]]}
@@ -620,7 +645,7 @@ class Handler(BaseHTTPRequestHandler):
         need(hmac.compare_digest(given, right) or "signature" in self.weak, 400, "bad_signature")
         event = json.loads(raw)
         payment = event["payload"]["payment"]["entity"]
-        need(event["created_at"] > time.time() - 86_400, 400, "too_old")
+        need(event["created_at"] > time.time() - 3 * 86_400 or "old" in self.weak, 400, "too_old")
         order = next((o for o in t.orders.values() if o["gateway_order_id"] == payment["order_id"]), None)
         name = self.headers["X-Razorpay-Event-Id"]
         with self.shops.lock:

@@ -20,13 +20,15 @@ PUBLIC = [
     ("POST", r"/shop/(session|session/code|checkout)"),
     ("DELETE", r"/shop/session"),
     # These need the secret token of the order, which has an attack of its own.
-    ("*", r"/shop/orders/\{\w+\}(/\w+)?"),
+    ("*", r"/shop/orders/\{\w+\}(/(cancel|returns|invoice|credit-notes))?"),
     ("POST", r"/shop/test-payments/\{\w+\}"),
     ("POST", r"/hooks/.*"),
     ("POST", r"/v1/session"),
     ("DELETE", r"/v1/session"),
     ("POST", r"/v1/invites/\{\w+\}"),
     ("POST", r"/console/(session|signup)"),
+    # These need the secret token of the invitation, which has an attack of its own.
+    ("POST", r"/console/invites/\{\w+\}(/confirm)?"),
     ("DELETE", r"/console/session"),
     # Pages and files of the web interface.
     ("GET", r"/(?!v1/|shop/|trade/|console/|hooks/).*"),

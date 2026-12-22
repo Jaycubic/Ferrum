@@ -9,7 +9,9 @@ use ferrum_db::test_support::{self, TestDb};
 use ferrum_db::{DbError, TenantScope, TenantTx};
 use ferrum_identity::Address;
 use ferrum_kernel::{Currency, LocationId, Money, Qty, VariantId};
-use ferrum_orders::{Buyer, NewOrder, OrderError, OrderState, PaymentState, Placed, ask, place};
+use ferrum_orders::{
+    Buyer, NewOrder, OrderError, OrderState, PaymentState, Placed, Rules, ask, place,
+};
 use ferrum_payments::{Gateways, Method, Outcome, RefundSeen, RefundStatus, Settings, ledger};
 use ferrum_pricing::{
     PromotionInput, PromotionKind, QuoteLineRequest, Tier, base_list, create_promotion, set_tiers,
@@ -263,9 +265,25 @@ impl Shop {
         }
     }
 
+    /// Everything that the shop's extensions say about the order.
+    pub async fn consult(&self, new: &NewOrder) -> Result<Rules, OrderError> {
+        let mut rules = Rules::default();
+        loop {
+            in_tx!(self.t.db, &self.a, |tx| ask(
+                tx,
+                &self.vault,
+                new,
+                &mut rules
+            ))?;
+            if !rules.run().await? {
+                return Ok(rules);
+            }
+        }
+    }
+
     pub async fn place(&self, new: &NewOrder) -> Result<Placed, OrderError> {
         loop {
-            let rules = in_tx!(self.t.db, &self.a, |tx| ask(tx, &self.vault, new))?;
+            let rules = self.consult(new).await?;
             match in_tx!(self.t.db, &self.a, |tx| place(tx, &self.vault, new, &rules)) {
                 Err(OrderError::AskAgain) => {}
                 done => return done,

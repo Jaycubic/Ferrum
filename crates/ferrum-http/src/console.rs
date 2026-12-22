@@ -198,6 +198,7 @@ impl From<TenancyError> for Problem {
                 "The deletion of this shop has begun, so it cannot be changed.",
             ),
             TenancyError::Limit(what) => Self::plan_limit(what),
+            TenancyError::NotInPlan(what) => Self::not_in_plan(what),
             TenancyError::ExportOpen => Self::conflict(
                 "takeout_open",
                 "There is an export that waits, is being made, or was not fetched yet.",

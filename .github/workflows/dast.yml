@@ -56,6 +56,7 @@ jobs:
         env:
           FERRUM_KEEP_LOGS: results
           FERRUM_NO_LIMITS: 1
+          FERRUM_SCAN_GIGABYTES: 6
           SCANNER: ${{ matrix.scanner }}
           LENGTH: ${{ github.event_name == 'pull_request' && 'short' || 'long' }}
         run: scripts/with-ferrum.sh scripts/ci/scan.sh "$SCANNER" results "$LENGTH"

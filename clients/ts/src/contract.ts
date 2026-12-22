@@ -210,7 +210,8 @@ export interface FullReview extends Review { product_id: Id; state: "pending" | 
 
 export interface Cart { id: Id; quote: Quote | null; lines: CartLine[]; coupon: string | null; pincode: string | null; problems: CartProblem[] }
 export interface CartLine { variant_id: Id; product_slug: string; title: string; variant_title: string; sku: string; image: Media | null; quantity: number; pack_size: number; available: number }
-export interface CartProblem { variant_id: Id | null; code: "out_of_stock" | "less_stock" | "not_sold" | "pack_size" | "coupon_not_valid"; detail: string }
+export interface CartProblem { variant_id: Id | null; code: "out_of_stock" | "less_stock" | "not_sold" | "pack_size" | "coupon_not_valid" | "rules_busy"; detail: string }
+// `rules_busy`: the shop's own offers are missing from the quote for a moment. The cart can be ordered.
 // The cart belongs to an HttpOnly cookie. No Idempotency-Key: each call sets a state.
 // GET    /shop/cart                          Cart
 // PUT    /shop/cart/lines/{variant_id}       { quantity }  0 removes  -> Cart
@@ -462,7 +463,7 @@ export interface Extension { id: Id; name: string; hook: "discount" | "shipping"
   /** What a failing `validate` means for the order. "refuse" unless chosen otherwise; the other hooks are always "allow". */
   on_error: "allow" | "refuse";
   size_bytes: number; updated_at: Time; last_error: string | null }
-// GET /v1/extensions, POST /v1/extensions?name=&hook=&on_error=  raw .wasm body (starts switched off), PUT /v1/extensions/{id} { active, on_error? }, DELETE   extensions:manage; POST and PUT need a fresh sign-in
+// GET /v1/extensions, POST /v1/extensions?name=&hook=&on_error=  raw .wasm body (starts switched off), PUT /v1/extensions/{id} { active, on_error? }, DELETE   extensions:manage; all but GET need a fresh sign-in
 // POST /v1/extensions/{id}/try  { lines: { variant_id, sku?, quantity, unit: Money }[], coupon?, pincode?, shipping?: Money } -> { output, fuel_used, error }   (no Idempotency-Key)
 // docs/extensions.md describes what a module gets and answers.
 
@@ -518,7 +519,7 @@ export interface Plan { code: string; name: string; monthly: Money; limits: { pr
 //   The page is /operator/invite/{token}. Every /console path is 404 at a shop's host.
 // PUT below /console, and taking a host away, need a sign-in of the last ten minutes: 403 `fresh_sign_in_required` means sign in again.
 // POST .../domains -> { host, verified, txt_name, txt_value }; repeat it when the TXT record is there.
-// Plan.limits also takes storage_bytes and api_requests_per_day; null means no limit. Above a limit: 403 `plan_limit`.
+// Plan.limits also takes storage_bytes and api_requests_per_day; null means no limit. Above a limit: 403 `plan_limit`. A module that is not in the plan: 403 `not_in_plan` (only `extensions` is checked).
 // Tenant also has delete_after (Time | null), pending_domains (null in lists) and usage.api_requests_today.
 // Health also has worker_round_ms, queues: { events, webhooks, mails } and tenants: [{ tenant_id, errors, failed_jobs }].
 // POST /v1/takeouts -> { id };  GET /v1/takeouts  [{ id, state, bytes, asked_at, changed_at }];

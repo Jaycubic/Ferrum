@@ -45,6 +45,11 @@ If one entry breaks a rule, the whole answer is dropped.
 | Nested calls | 500 |
 | Output | 64 KB |
 | Active at once | 5 for each hook, 20 stored |
+| Runs at once | one hook for each shop |
+| Uploads | 10 at once, then one every 30 seconds |
+| Trials | 10 at once, then one every 6 seconds |
+
+Only the extension's own work counts as its time, not waiting for its turn.
 
 There is no clock and no random number, so the same input always gives the same answer.
 
@@ -53,6 +58,18 @@ There is no clock and no random number, so the same input always gives the same 
 A failing `discount` or `shipping` extension proposes nothing and the sale goes on. The reason is in `last_error`.
 
 A failing `validate` extension refuses the order. Such rules are often legal ones, such as a limit on a quantity, and an order that should not exist costs more than one placed a minute later. A shop whose rule matters less can set `on_error` to `allow`.
+
+## When the shop is busy
+
+All shops share a few database connections and threads, so Ferrum holds no connection while an extension runs, and a shop runs one hook at a time. An extension that needs a few milliseconds never notices. With one that needs half a second, buyers of the same shop get in each other's way, and nobody else's:
+
+- **The cart** waits a moment. Then it shows the shop's prices without the offers of its extensions, with the problem `rules_busy`. A visitor must always see the cart, and a total that falls later harms nobody.
+- **The checkout** never goes on without them, because `validate` may forbid the order. After a second it answers 503 `busy`, and the same request can be sent again.
+- **A trial** answers 503 `busy` at once.
+
+## Plans
+
+The shop's plan must include the module `extensions`. The plan `own` does and the plan `trial` does not. Without it, uploads, trials and switching on are refused with 403 `not_in_plan`. Extensions that were on before a change of plan stay on until somebody switches them off, because a rule that forbids an order must not vanish.
 
 ## Write one
 

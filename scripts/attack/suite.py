@@ -2,6 +2,8 @@
 """How an attack is written down, and what each one is given."""
 
 import json
+import re
+import time
 import uuid
 from types import SimpleNamespace
 
@@ -9,6 +11,8 @@ from client import Client
 from routes import Routes
 
 ATTACKS = []
+# The console answers only at its own name, which with-ferrum.sh sets.
+CONSOLE = "console.localhost"
 
 
 class Broken(Exception):
@@ -86,12 +90,29 @@ class Shop:
 class Target:
     """The server under attack."""
 
-    def __init__(self, base, demo, log=None):
+    def __init__(self, base, demo, log=None, mail=None):
         self.client = Client(base)
-        self.demo, self.log = demo, log
+        self.demo, self.log, self.mail = demo, log, mail
         self.a, self.b = (Shop(self, tenant) for tenant in demo["tenants"][:2])
         self.routes = Routes(self.client.call("GET", "/openapi.json").json)
         self._staff = None
+
+    def ask(self, method, path, **options):
+        """Calls a route where it lives: at the console, or at shop A."""
+        host = CONSOLE if path.startswith("/console/") else self.a.host
+        return self.client.call(method, path, host=host, **options)
+
+    def code_for(self, email):
+        """The sign-in code that was mailed. The worker sends mail every ten seconds."""
+        if not self.mail:
+            raise NotBuilt("no file with the mail was given")
+        for _ in range(120):
+            with open(self.mail, encoding="utf-8", errors="replace") as file:
+                found = re.findall(rf'to="{re.escape(email)}" subject="(\d{{6}}) ', file.read())
+            if found:
+                return found[-1]
+            time.sleep(0.5)
+        raise Broken("no mail with a sign-in code came within a minute")
 
     def staff(self):
         """The cookie of a member of staff who has just signed in."""

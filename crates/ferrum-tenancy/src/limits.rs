@@ -43,6 +43,36 @@ pub async fn take(tx: &mut TenantTx, what: Resource, more: i64) -> Result<(), Te
     }
 }
 
+/// A part of Ferrum that a plan can leave out. Reviews and trade cannot be left out yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Module {
+    Extensions,
+}
+
+impl Module {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Extensions => "extensions",
+        }
+    }
+}
+
+/// Refuses if the shop's plan does not include this. Call it before something new is
+/// added or switched on. What runs already goes on after a change of plan, like
+/// everything else above a limit: a rule that forbids an order must not vanish.
+pub async fn needs(tx: &mut TenantTx, what: Module) -> Result<(), TenancyError> {
+    let included: bool = sqlx::query_scalar("SELECT tenancy.has_module($1)")
+        .bind(what.as_str())
+        .fetch_one(tx.conn())
+        .await?;
+    if included {
+        Ok(())
+    } else {
+        Err(TenancyError::NotInPlan(what.as_str()))
+    }
+}
+
 /// Adds requests made with a key, and answers of 500 and above. False once the plan's
 /// requests of today are used up.
 pub async fn count_requests(

@@ -10,15 +10,26 @@
 //! exception. Such rules are often legal ones, such as a limit on a quantity, so
 //! by default an order is refused when its check fails. The tenant may choose
 //! [`OnError::Allow`] for rules that matter less than a lost sale.
+//!
+//! # One shop cannot stop the others
+//!
+//! The code of a shop may be slow on purpose, and a server has few database
+//! connections and few threads for it. So [`prepare`] reads what is to run, the caller
+//! ends the transaction, and only then [`Work::run`] runs it. A shop runs one hook at
+//! a time: a second one gets [`ExtensionError::Busy`] at once. Waiting for a thread is
+//! not counted as the extension's own time.
 
 mod hook;
 mod sandbox;
 mod store;
 
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use ferrum_db::{DbError, TenantTx};
 use uuid::Uuid;
+
+use sandbox::{Done, Turn};
 
 pub use hook::{Cart, CartLine, Discount, Hook, MAX_LINES, Refusal, Shipping};
 pub use sandbox::{Fault, MAX_WASM};
@@ -27,7 +38,8 @@ pub use store::{
     update,
 };
 
-/// All extensions of one hook together. After it, the rest count as failed.
+/// All extensions of one hook together may run this long. After it, the rest count as
+/// failed.
 const HOOK_TIME: Duration = Duration::from_secs(1);
 
 #[derive(Debug, thiserror::Error)]
@@ -43,6 +55,10 @@ pub enum ExtensionError {
     NameTaken,
     #[error("there are already {0} extensions of this kind")]
     TooMany(i64),
+    /// The shop's extensions are running for somebody else. Nothing ran, and it is no
+    /// failure of theirs.
+    #[error("the shop's extensions are busy")]
+    Busy,
     #[error(transparent)]
     Db(#[from] DbError),
 }
@@ -70,11 +86,13 @@ pub struct Trial {
     pub error: Option<Fault>,
 }
 
-/// Runs one extension without using its answer. It needs no transaction.
+/// Runs one extension without using its answer. Hold no transaction meanwhile. It takes
+/// the shop's turn like any other run.
 pub async fn try_out(extension: &Loaded, cart: &Cart) -> Result<Trial, ExtensionError> {
     cart.check()
         .map_err(|reason| ExtensionError::Invalid(reason.into()))?;
-    let ran = match answer(extension, cart).await {
+    let turn = Turn::take(extension.tenant).ok_or(ExtensionError::Busy)?;
+    let ran = match extension.run(&turn, cart).await?.answer {
         Ok(ran) => ran,
         Err(error) => {
             return Ok(Trial {
@@ -97,87 +115,143 @@ pub async fn try_out(extension: &Loaded, cart: &Cart) -> Result<Trial, Extension
     })
 }
 
-async fn answer(extension: &Loaded, cart: &Cart) -> Result<sandbox::Ran, Fault> {
-    let input = cart.input(extension.hook).map_err(|_| Fault::System)?;
-    let module = extension.module.clone()?;
-    sandbox::run(module, input).await
+impl Loaded {
+    async fn run(&self, turn: &Arc<Turn>, cart: &Cart) -> Result<Done, ExtensionError> {
+        let Ok(input) = cart.input(self.hook) else {
+            return Ok(Done {
+                answer: Err(Fault::System),
+                took: Duration::ZERO,
+            });
+        };
+        let code = self.code.clone();
+        sandbox::run(turn, move || code.compile(), input)
+            .await
+            .ok_or(ExtensionError::Busy)
+    }
 }
 
-/// Asks every active extension of a hook, in the order they were added. `accept`
-/// reads and checks an answer. Failures are recorded and given back.
-async fn ask<T>(
-    tx: &mut TenantTx,
-    cart: &Cart,
+/// The active extensions of one hook and the cart to ask them about.
+pub struct Work {
     hook: Hook,
-    mut accept: impl FnMut(Uuid, &[u8]) -> Result<Vec<T>, Fault>,
-) -> Result<(Vec<T>, Vec<Loaded>), ExtensionError> {
+    cart: Cart,
+    extensions: Vec<Loaded>,
+}
+
+/// An extension that did not give a usable answer.
+#[derive(Clone, Debug)]
+pub struct Failure {
+    extension: Uuid,
+    fault: Fault,
+}
+
+/// What the extensions of one hook answered. The parts of other hooks are empty.
+#[derive(Clone, Debug, Default)]
+pub struct Answers {
+    /// An extension that fails proposes nothing.
+    pub discounts: Vec<Discount>,
+    /// The lowest delivery cost that an extension proposes, if any does.
+    pub shipping: Option<Shipping>,
+    /// Why this order must not be placed. Empty when nothing speaks against it.
+    pub refusals: Vec<Refusal>,
+    /// Give these to [`record`], so that the shop sees them.
+    pub failures: Vec<Failure>,
+}
+
+/// Reads the active extensions of a hook. `None` if there are none, and then nothing
+/// has to run. For the shipping hook, `cart.shipping` must hold the shop's own cost.
+pub async fn prepare(
+    tx: &mut TenantTx,
+    hook: Hook,
+    cart: &Cart,
+) -> Result<Option<Work>, ExtensionError> {
     cart.check()
         .map_err(|reason| ExtensionError::Invalid(reason.into()))?;
-    let (mut answers, mut failed) = (Vec::new(), Vec::new());
-    let until = Instant::now() + HOOK_TIME;
-    for extension in store::active(tx, hook).await? {
-        let answer = if Instant::now() > until {
-            Err(Fault::Time)
-        } else {
-            answer(&extension, cart).await
+    let extensions = store::active(tx, hook).await?;
+    Ok((!extensions.is_empty()).then(|| Work {
+        hook,
+        cart: cart.clone(),
+        extensions,
+    }))
+}
+
+/// Remembers failures for the shop to see. It never waits for another transaction.
+pub async fn record(tx: &mut TenantTx, failures: &[Failure]) -> Result<(), ExtensionError> {
+    for failure in failures {
+        store::record_error(tx, failure.extension, &failure.fault).await?;
+    }
+    Ok(())
+}
+
+impl Work {
+    #[must_use]
+    pub fn hook(&self) -> Hook {
+        self.hook
+    }
+
+    #[must_use]
+    pub fn cart(&self) -> &Cart {
+        &self.cart
+    }
+
+    /// Asks every extension, in the order they were added, and checks each answer. End
+    /// the transaction before: this may take seconds. [`ExtensionError::Busy`] is the
+    /// only error, and means that nothing was decided: try again in a moment.
+    pub async fn run(&self) -> Result<Answers, ExtensionError> {
+        let mut answers = Answers::default();
+        let Some(first) = self.extensions.first() else {
+            return Ok(answers);
         };
-        match answer.and_then(|ran| accept(extension.id, &ran.output)) {
-            Ok(more) => answers.extend(more),
-            Err(fault) => {
-                store::record_error(tx, extension.id, &fault).await?;
-                failed.push(extension);
+        let turn = Turn::take(first.tenant).ok_or(ExtensionError::Busy)?;
+        let mut left = self.cart.totals();
+        let mut used = Duration::ZERO;
+        let mut broken = Vec::new();
+        for extension in &self.extensions {
+            let answer = if used >= HOOK_TIME {
+                Err(Fault::Time)
+            } else {
+                let done = extension.run(&turn, &self.cart).await?;
+                used += done.took;
+                done.answer
+            };
+            let id = extension.id;
+            let accepted = answer.and_then(|ran| {
+                let (bytes, cart) = (ran.output.as_slice(), &self.cart);
+                match self.hook {
+                    Hook::Discount => answers
+                        .discounts
+                        .extend(hook::discounts(id, bytes, cart, &mut left)?),
+                    Hook::Shipping => {
+                        let known = answers.shipping.take();
+                        let new = hook::shipping(id, bytes, cart);
+                        answers.shipping = match (known, new.clone().ok().flatten()) {
+                            (Some(old), Some(new)) if new.cost.minor() < old.cost.minor() => {
+                                Some(new)
+                            }
+                            (None, new) => new,
+                            (old, _) => old,
+                        };
+                        new?;
+                    }
+                    Hook::Validate => answers.refusals.extend(hook::refusals(id, bytes, cart)?),
+                }
+                Ok(())
+            });
+            if let Err(fault) = accepted {
+                if self.hook == Hook::Validate && extension.on_error == OnError::Refuse {
+                    broken.push(Refusal {
+                        extension: id,
+                        variant: None,
+                        message: "A check of this order did not work. Try again, or ask the shop."
+                            .to_owned(),
+                    });
+                }
+                answers.failures.push(Failure {
+                    extension: id,
+                    fault,
+                });
             }
         }
+        answers.refusals.append(&mut broken);
+        Ok(answers)
     }
-    Ok((answers, failed))
-}
-
-/// The discounts that the tenant's extensions propose for this cart. An extension
-/// that fails proposes nothing.
-///
-/// Code of the tenant runs while the transaction is open, for a second at most, so
-/// call this before taking locks that others wait for.
-pub async fn proposed_discounts(
-    tx: &mut TenantTx,
-    cart: &Cart,
-) -> Result<Vec<Discount>, ExtensionError> {
-    let mut left = cart.totals();
-    let (discounts, _) = ask(tx, cart, Hook::Discount, |id, bytes| {
-        hook::discounts(id, bytes, cart, &mut left)
-    })
-    .await?;
-    Ok(discounts)
-}
-
-/// The lowest delivery cost that an extension proposes, if any does. `cart.shipping`
-/// must hold the shop's own cost.
-pub async fn proposed_shipping(
-    tx: &mut TenantTx,
-    cart: &Cart,
-) -> Result<Option<Shipping>, ExtensionError> {
-    let (costs, _) = ask(tx, cart, Hook::Shipping, |id, bytes| {
-        hook::shipping(id, bytes, cart).map(|one| one.into_iter().collect())
-    })
-    .await?;
-    Ok(costs.into_iter().min_by_key(|one| one.cost.minor()))
-}
-
-/// Why this order must not be placed. Empty when nothing speaks against it.
-pub async fn validate_cart(tx: &mut TenantTx, cart: &Cart) -> Result<Vec<Refusal>, ExtensionError> {
-    let (mut refusals, failed) = ask(tx, cart, Hook::Validate, |id, bytes| {
-        hook::refusals(id, bytes, cart)
-    })
-    .await?;
-    refusals.extend(
-        failed
-            .into_iter()
-            .filter(|extension| extension.on_error == OnError::Refuse)
-            .map(|extension| Refusal {
-                extension: extension.id,
-                variant: None,
-                message: "A check of this order did not work. Try again, or ask the shop."
-                    .to_owned(),
-            }),
-    );
-    Ok(refusals)
 }

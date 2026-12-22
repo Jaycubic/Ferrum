@@ -9,6 +9,7 @@
 #   FERRUM_DEMO           a file with the shops, their keys and accounts, as JSON
 #   FERRUM_DEMO_DB_URL    the database, as its administrator, to check the truth
 #   FERRUM_SERVE_LOG      what the server logged
+#   FERRUM_MAIL_LOG       the mail that customers and staff would get, in the worker's log
 # It may set:
 #   FERRUM_BIN            the program (default: target/release/ferrum)
 #   FERRUM_PORT           the port to use (default: 7420)
@@ -113,7 +114,8 @@ fi
 [ "${FERRUM_NO_LIMITS:-0}" != 1 ] || options+=(--no-rate-limits)
 "$bin" serve "${options[@]}" >"$work/serve.out" 2>"$work/serve.log" &
 pids+=($!)
-"$bin" worker >"$work/worker.out" 2>"$work/worker.log" &
+# Everybody here is invented, so the log may have their mail.
+FERRUM_MAIL=log-dev-only "$bin" worker >"$work/worker.out" 2>"$work/worker.log" &
 pids+=($!)
 ready=0
 for _ in $(seq 100); do
@@ -136,6 +138,7 @@ env -u FERRUM_OWNER_URL -u FERRUM_APP_URL -u FERRUM_WORKER_URL -u FERRUM_CONSOLE
     FERRUM_DEMO="$work/demo.json" \
     FERRUM_DEMO_DB_URL="$admin/ferrum_demo" \
     FERRUM_SERVE_LOG="$work/serve.log" \
+    FERRUM_MAIL_LOG="$work/worker.log" \
     "$@"
 
 for pid in "${pids[@]}"; do

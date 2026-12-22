@@ -6,10 +6,13 @@ mod cart;
 mod checkout;
 mod desk;
 
+use std::time::Duration;
+
 use axum::Router;
 use axum::routing::{get, post, put};
 use ferrum_db::TenantTx;
-use ferrum_orders::{Audience, Order, OrderError};
+use ferrum_extensions::ExtensionError;
+use ferrum_orders::{Audience, Order, OrderError, Rules};
 use ferrum_vault::Vault;
 use utoipa::OpenApi;
 use uuid::Uuid;
@@ -133,6 +136,31 @@ impl From<OrderError> for Problem {
             | OrderError::Broken(_)
             | OrderError::Money(_)
             | OrderError::Vault(_) => Self::internal(&error),
+        }
+    }
+}
+
+/// How often a buyer looks whether it is their turn, and how long they wait between.
+type Patience = (u32, Duration);
+/// An order needs the rules.
+pub(crate) const ORDERING: Patience = (20, Duration::from_millis(50));
+/// A cart can be shown without them.
+const LOOKING: Patience = (3, Duration::from_millis(25));
+
+/// Lets the shop's extensions answer what waits in `rules`; false if nothing did. A shop
+/// runs one hook at a time, so other buyers of the same shop may be first. Hold no
+/// transaction: a shop with slow extensions would soon have every connection.
+pub(crate) async fn consult(
+    rules: &mut Rules,
+    (mut times, pause): Patience,
+) -> Result<bool, OrderError> {
+    loop {
+        match rules.run().await {
+            Err(OrderError::Extension(ExtensionError::Busy)) if times > 0 => {
+                times -= 1;
+                tokio::time::sleep(pause).await;
+            }
+            done => return done,
         }
     }
 }

@@ -2,6 +2,10 @@
 # number	what to do	(name)
 6	FAIL	(Path Traversal)
 7	FAIL	(Remote File Inclusion)
+# Says that an answer differs from the last one, for each of 12 browser names. Ferrum
+# never reads that name, but new ids differ in each answer, so this is thousands of
+# notes of the lowest kind, which the scan leaves out of its verdict anyway.
+10104	IGNORE	(User Agent Fuzzer)
 10010	FAIL	(Cookie No HttpOnly Flag)
 10011	FAIL	(Cookie Without Secure Flag)
 10020	FAIL	(Missing Anti-clickjacking Header)

@@ -48,6 +48,8 @@ A plan limits products, staff, orders in 30 days, bytes of files, and requests w
 
 Products and staff are counted exactly. Orders, files and requests are counted by the worker or every ten seconds, so a shop can go a little over. Above a limit the API answers 403 with the code `plan_limit`. A lower limit deletes nothing.
 
+A plan also names modules. Only `extensions` is enforced: without it a shop cannot add, try or switch on [extensions](../extensions.md), and gets 403 `not_in_plan`. What was on stays on. `own` includes every module and `trial` none. **Plans you made yourself** need `extensions` in `modules` if their shops may add code of their own. `reviews` and `trade` are not enforced yet.
+
 **Ferrum does not charge shops.** The price of a plan is shown and nothing more: there are no cards, invoices or reminders for operators' customers. Send your own bills, and suspend a shop that does not pay.
 
 ## Taking the data out

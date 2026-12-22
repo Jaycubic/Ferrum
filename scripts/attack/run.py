@@ -108,6 +108,7 @@ def main():
     parser.add_argument("--base", default=os.environ.get("FERRUM_BASE_URL"))
     parser.add_argument("--demo", default=os.environ.get("FERRUM_DEMO"))
     parser.add_argument("--log", default=os.environ.get("FERRUM_SERVE_LOG"))
+    parser.add_argument("--mail", default=os.environ.get("FERRUM_MAIL_LOG"), help="where the worker writes mail")
     parser.add_argument("--json", help="also write the results to this file")
     parser.add_argument("--only", action="append", help="the name of one attack; may be repeated")
     args = parser.parse_args()
@@ -119,10 +120,11 @@ def main():
     if unknown:
         parser.error(f"no attack is called {', '.join(sorted(unknown))}")
 
-    results = run(Target(args.base, load(args.demo), args.log), args.only)
+    results = run(Target(args.base, load(args.demo), args.log, args.mail), args.only)
     counts = {kind: sum(outcome == kind for _, outcome, _ in results) for kind in (PASSED, FAILED, NOT_BUILT)}
     print("\n" + ", ".join(f"{count} {kind}" for kind, count in counts.items()))
     if args.json:
+        os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
         with open(args.json, "w", encoding="utf-8") as file:
             json.dump([{"name": one.name, "title": one.title, "threats": one.threats, "outcome": outcome, "note": note}
                        for one, outcome, note in results], file, indent=1)

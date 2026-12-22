@@ -576,6 +576,7 @@ async fn serious_changes_need_a_fresh_sign_in() {
         ("PUT", "/v1/settings/embedding".to_owned()),
         ("POST", "/v1/extensions?name=a&hook=discount".to_owned()),
         ("PUT", format!("/v1/extensions/{id}")),
+        ("DELETE", format!("/v1/extensions/{id}")),
         ("DELETE", format!("/v1/customers/{id}")),
     ] {
         let reply = w.call(method, A, &owner, &path, json!({})).await;

@@ -13,6 +13,7 @@ use ferrum_extensions::{
     Cart, CartLine, Extension, ExtensionError, Hook, MAX_LINES, MAX_WASM, NewExtension, OnError,
 };
 use ferrum_kernel::{Currency, Money, Qty, VariantId};
+use ferrum_tenancy::limits::{self, Module};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{OpenApi, ToSchema};
@@ -20,6 +21,7 @@ use uuid::Uuid;
 
 use crate::auth::{Auth, EXTENSIONS_MANAGE};
 use crate::body::{idempotency_key, ids, once, parse, read};
+use crate::limit::{TENANT_TRIAL, TENANT_UPLOAD};
 use crate::problem::Problem;
 use crate::state::AppState;
 use crate::storefront::{changed, query};
@@ -53,6 +55,7 @@ impl From<ExtensionError> for Problem {
             error @ ExtensionError::TooMany(_) => {
                 Self::conflict("too_many_extensions", format!("There are enough: {error}."))
             }
+            ExtensionError::Busy => Self::busy(),
             ExtensionError::Db(error) => error.into(),
         }
     }
@@ -94,7 +97,7 @@ fn word<T: for<'a> Deserialize<'a>>(name: &str, value: String) -> Result<T, Prob
     ),
     security(("key" = ["extensions:manage"])))]
 pub async fn add(
-    State(db): State<Db>,
+    State(state): State<AppState>,
     auth: Auth,
     headers: HeaderMap,
     uri: Uri,
@@ -117,9 +120,14 @@ pub async fn add(
     })?;
     // The query is part of the request, so it is part of what a repeat must match.
     let request = [uri.query().unwrap_or_default().as_bytes(), b"\n", &body].concat();
+    state.limits.check(TENANT_UPLOAD, scope.tenant())?;
+    // Before the module is checked, which takes processor time.
+    let mut tx = state.db.tenant_tx(scope, "extension.plan").await?;
+    limits::needs(&mut tx, Module::Extensions).await?;
+    tx.commit().await?;
     let module = ferrum_extensions::check(body.to_vec()).await?;
 
-    let tx = db.tenant_tx(scope, OP).await?;
+    let tx = state.db.tenant_tx(scope, OP).await?;
     once(tx, OP, &key, &request, async move |tx| {
         let new = NewExtension {
             name: &name,
@@ -167,6 +175,9 @@ pub async fn change(
     let request = [id.as_bytes(), body.as_ref()].concat();
     let tx = db.tenant_tx(scope, OP).await?;
     let response = once(tx, OP, &key, &request, async move |tx| {
+        if wanted.active {
+            limits::needs(tx, Module::Extensions).await?;
+        }
         Ok(ferrum_extensions::update(tx, id, wanted.active, wanted.on_error).await?)
     })
     .await?;
@@ -186,7 +197,7 @@ pub async fn remove(
     auth: Auth,
     path: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Problem> {
-    let scope = auth.require(EXTENSIONS_MANAGE)?;
+    let scope = auth.require_fresh(EXTENSIONS_MANAGE)?;
     let id = ids(path)?;
     let mut tx = db.tenant_tx(scope, "extension.remove").await?;
     ferrum_extensions::delete(&mut tx, id).await?;
@@ -273,7 +284,8 @@ pub struct TrialResult {
     error: Option<String>,
 }
 
-/// Runs an extension with a made-up cart. Nothing is changed.
+/// Runs an extension with a made-up cart. Nothing is changed. It answers 503 `busy` while
+/// the shop's extensions run for a buyer.
 #[utoipa::path(post, path = "/v1/extensions/{id}/try", tag = "extensions",
     request_body = ExtensionTrial,
     params(("id" = Uuid, Path)),
@@ -284,7 +296,7 @@ pub struct TrialResult {
     ),
     security(("key" = ["extensions:manage"])))]
 pub async fn try_out(
-    State(db): State<Db>,
+    State(state): State<AppState>,
     auth: Auth,
     path: Result<Path<Uuid>, PathRejection>,
     body: Result<Bytes, BytesRejection>,
@@ -292,8 +304,11 @@ pub async fn try_out(
     let scope = auth.require(EXTENSIONS_MANAGE)?;
     let id = ids(path)?;
     let cart = Cart::try_from(parse::<ExtensionTrial>(&read(body)?)?)?;
+    state.limits.check(TENANT_TRIAL, scope.tenant())?;
+    // The transaction ends here: a trial holds no connection.
     let extension = {
-        let mut tx = db.tenant_tx(scope, "extension.try").await?;
+        let mut tx = state.db.tenant_tx(scope, "extension.try").await?;
+        limits::needs(&mut tx, Module::Extensions).await?;
         ferrum_extensions::load(&mut tx, id).await?
     };
     let trial = ferrum_extensions::try_out(&extension, &cart).await?;

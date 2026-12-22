@@ -2,13 +2,14 @@
 //! Extensions as the database keeps them.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use ferrum_db::TenantTx;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use sqlx::FromRow;
 use time::OffsetDateTime;
+use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 use uuid::Uuid;
 use wasmi::Module;
@@ -115,22 +116,29 @@ fn hook(text: &str) -> Result<Hook, ExtensionError> {
     Hook::parse(text).ok_or_else(|| ExtensionError::Invalid(format!("unknown hook `{text}`")))
 }
 
+/// One upload is checked at a time, so that uploads leave the processor to buyers.
+static CHECKING: Semaphore = Semaphore::const_new(1);
+
 /// A module that passed every check. Only [`check`] makes one.
 pub struct Checked {
     wasm: Vec<u8>,
     hash: Hash,
 }
 
-/// Checks an uploaded module. This takes processor time, so do it before opening
-/// a transaction.
+/// Checks an uploaded module. This takes processor time and may wait for another
+/// upload, so do it before opening a transaction.
 pub async fn check(wasm: Vec<u8>) -> Result<Checked, ExtensionError> {
     if wasm.len() > sandbox::MAX_WASM {
         return Err(Fault::TooLarge.into());
     }
     let hash = Sha256::digest(&wasm).into();
-    let (module, wasm) = tokio::task::spawn_blocking(move || (sandbox::compile(&wasm), wasm))
-        .await
-        .map_err(|_| Fault::System)?;
+    let turn = CHECKING.acquire().await.map_err(|_| Fault::System)?;
+    let (module, wasm) = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        (sandbox::compile(&wasm), wasm)
+    })
+    .await
+    .map_err(|_| Fault::System)?;
     keep(hash, &module?);
     Ok(Checked { wasm, hash })
 }
@@ -278,14 +286,40 @@ pub async fn delete(tx: &mut TenantTx, id: Uuid) -> Result<(), ExtensionError> {
     Ok(())
 }
 
-/// An extension that is ready to run.
+/// What to run.
+#[derive(Clone)]
+pub(crate) enum Code {
+    Ready(Module),
+    /// Compiled when it runs, because that takes time and there is a transaction now.
+    Stored(Hash, Arc<Vec<u8>>),
+}
+
+impl Code {
+    /// Stored modules were checked, so a fault here means that a newer Ferrum has
+    /// stricter rules.
+    pub(crate) fn compile(self) -> Result<Module, Fault> {
+        match self {
+            Self::Ready(module) => Ok(module),
+            Self::Stored(hash, wasm) => {
+                if let Some(module) = cached(&hash) {
+                    return Ok(module);
+                }
+                let module = sandbox::compile(&wasm)?;
+                keep(hash, &module);
+                Ok(module)
+            }
+        }
+    }
+}
+
+/// An extension as it was when it was read.
+#[derive(Clone)]
 pub struct Loaded {
+    pub(crate) tenant: Uuid,
     pub id: Uuid,
     pub hook: Hook,
     pub on_error: OnError,
-    /// Stored modules were checked, so a fault here means that a newer Ferrum has
-    /// stricter rules.
-    pub(crate) module: Result<Module, Fault>,
+    pub(crate) code: Code,
 }
 
 type Entry = (Uuid, String, String, Vec<u8>);
@@ -332,32 +366,25 @@ async fn ready(
     (id, name, on_error, hash): Entry,
 ) -> Result<Loaded, ExtensionError> {
     let hash: Hash = hash.try_into().map_err(|_| Fault::System)?;
-    let module = match cached(&hash) {
-        Some(module) => Ok(module),
-        None => {
-            let tenant = tx.tenant().0;
-            let wasm: Option<Vec<u8>> = sqlx::query_scalar(
-                "SELECT wasm FROM extensions.extension WHERE tenant_id = $1 AND id = $2",
-            )
-            .bind(tenant)
-            .bind(id)
-            .fetch_optional(tx.conn())
-            .await?;
-            let wasm = wasm.ok_or(ExtensionError::NotFound)?;
-            let module = tokio::task::spawn_blocking(move || sandbox::compile(&wasm))
-                .await
-                .unwrap_or(Err(Fault::System));
-            if let Ok(module) = &module {
-                keep(hash, module);
-            }
-            module
-        }
+    let tenant = tx.tenant().0;
+    let code = if let Some(module) = cached(&hash) {
+        Code::Ready(module)
+    } else {
+        let wasm: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT wasm FROM extensions.extension WHERE tenant_id = $1 AND id = $2",
+        )
+        .bind(tenant)
+        .bind(id)
+        .fetch_optional(tx.conn())
+        .await?;
+        Code::Stored(hash, Arc::new(wasm.ok_or(ExtensionError::NotFound)?))
     };
     Ok(Loaded {
+        tenant,
         id,
         hook: hook(&name)?,
         on_error: OnError::parse(&on_error),
-        module,
+        code,
     })
 }
 

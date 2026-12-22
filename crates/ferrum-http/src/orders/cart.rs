@@ -10,15 +10,17 @@ use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse as _, Response};
 use ferrum_catalog::Media;
 use ferrum_db::{TenantScope, TenantTx};
+use ferrum_extensions::ExtensionError;
 use ferrum_identity::CustomerId;
 use ferrum_kernel::VariantId;
 use ferrum_orders::cart::{self, CartProblem, Found};
-use ferrum_orders::{OrderError, Secret};
+use ferrum_orders::{OrderError, Rules, Secret};
 use ferrum_pricing::Quote;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::{LOOKING, consult};
 use crate::body::{ids, parse, read as whole};
 use crate::cookie;
 use crate::edge::CrossSite;
@@ -154,7 +156,7 @@ pub async fn read(State(state): State<AppState>, visitor: Visitor) -> Result<Res
     let mut tx = state.db.tenant_tx(&visitor.scope, "cart.read").await?;
     let token = visitor.token.as_ref();
     let found = cart::locate(&mut tx, &state.vault, token, visitor.customer).await?;
-    // Reading runs the shop's extensions, and nobody should wait for that.
+    // This gives the cart free again, before the shop's extensions run.
     tx.commit().await?;
     let cart = match found {
         Some(id) => look(&state, &visitor.scope, id).await?,
@@ -163,11 +165,28 @@ pub async fn read(State(state): State<AppState>, visitor: Visitor) -> Result<Res
     Ok(answer(cart, None))
 }
 
+/// No transaction is open while the shop's extensions run. If they are busy with other
+/// buyers of this shop, the cart comes without their offers and says so: a visitor must
+/// always see the cart, and a total that falls later harms nobody. The checkout does not
+/// do this, because an extension may also forbid an order.
 async fn look(state: &AppState, scope: &TenantScope, id: Uuid) -> Result<Cart, Problem> {
-    let mut tx = state.db.tenant_tx(scope, "cart.price").await?;
-    let cart = cart::read(&mut tx, &state.vault, id).await?;
-    tx.commit().await?;
-    Ok(cart.into())
+    let mut rules = Rules::default();
+    loop {
+        let mut tx = state.db.tenant_tx(scope, "cart.price").await?;
+        let cart = cart::read(&mut tx, &state.vault, id, &mut rules).await?;
+        tx.commit().await?;
+        if let Some(cart) = cart {
+            return Ok(cart.into());
+        }
+        match consult(&mut rules, LOOKING).await {
+            Ok(_) => {}
+            // Busy, or the prices change all the time.
+            Err(OrderError::Extension(ExtensionError::Busy) | OrderError::AskAgain) => {
+                rules.go_without();
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
 }
 
 /// Opens the cart, changes it, and shows it as it is then.

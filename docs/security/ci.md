@@ -7,7 +7,7 @@ Which of the [twenty threats](threat-model.md) each workflow covers, and what no
 | Workflow | When | What stops it |
 |---|---|---|
 | [`ci.yml`](../../.github/workflows/ci.yml) | Every change | A failing test, a module that names another's tables, a changed migration, a wrong licence, test support in the release program |
-| [`security.yml`](../../.github/workflows/security.yml) | Every change, weekly | A known hole in a dependency, a secret in any commit, an unsafe workflow, a hole in the image. CodeQL findings appear under Security |
+| [`security.yml`](../../.github/workflows/security.yml) | Every change, weekly | A known hole in a dependency, a secret in any commit, an unsafe workflow, a hole in the image. CodeQL findings appear under Security; it leaves out only [`crates/*/tests`](../../.github/codeql/config.yml), which hold invented passwords |
 | [`dast.yml`](../../.github/workflows/dast.yml) | Every change, nightly | An attack on a running shop that works, or a backup that cannot be restored |
 | [`performance.yml`](../../.github/workflows/performance.yml) | Pull requests, nightly | Anything oversold, a ledger that does not add up, a missed limit |
 | [`scorecard.yml`](../../.github/workflows/scorecard.yml) | `main`, weekly | Nothing: it reports how the project itself is run |
@@ -35,7 +35,7 @@ The rules for the workflows themselves: only the rights each job needs; every ac
 | T12 | Webhook aimed inside | Attack `inside_address`. It does not cover a name that changes its address between the check and the use: that needs a Rust test |
 | T13 | Extensions | Not covered here. Rust tests of the module |
 | T14 | Bots that hold all stock | **Not covered.** The contract does not say what the limit is |
-| T15 | Account takeover | Attacks `guessed_password`, `guessed_code`, `who_has_an_account`, `who_is_a_customer`, `cookie_flags`, `planted_cookie`, `cross_site`, `signed_out`, `bad_credentials` |
+| T15 | Account takeover | Attacks `guessed_password`, `guessed_code`, `who_has_an_account`, `who_is_a_customer`, `cookie_flags`, `planted_cookie`, `cross_site`, `signed_out`, `bad_credentials`, `made_up_invitation` |
 | T16 | Abuse by staff | Attacks `weak_key`, `greedy_refund`, `secrets_in_the_log`. That a refund needs a fresh sign-in is not covered here |
 | T17 | Operator reads tenant data | Attack `staff_at_the_console`, which also refuses console routes to orders, customers and products |
 | T18 | Spreadsheet formula | Attack `spreadsheet_formula` |

@@ -2,6 +2,7 @@
 """Who may see and do what: threats T1, T10, T15 and T17."""
 
 import re
+import secrets
 import uuid
 
 from routes import contract, fill, is_public
@@ -13,13 +14,20 @@ JSON = {"Content-Type": "application/json"}
 @attack("T1 T15")
 def no_login(target):
     """Every route that is not public refuses a stranger, before it reads the request"""
-    checked = 0
+    checked, wrong = 0, []
     for method, path in target.routes.all:
         if is_public(method, path):
             continue
-        reply = target.a.call(method, fill(path), body=b"{" if method != "GET" else None)
-        hold(reply.status in (401, 403), f"{method} {path} answered a stranger with {reply.status} {reply.code}")
+        body = b"{" if method != "GET" else None
+        reply = target.ask(method, fill(path), body=body)
+        if reply.status not in (401, 403):
+            wrong.append(f"{method} {path} answered a stranger with {reply.status} {reply.code}")
+        if path.startswith("/console/"):
+            reply = target.a.call(method, fill(path), body=body)
+            if reply.status != 404:
+                wrong.append(f"{method} {path} exists at a shop's address: {reply.status} {reply.code}")
         checked += 1
+    hold(not wrong, "; ".join(wrong))
     return f"{checked} routes"
 
 
@@ -58,7 +66,7 @@ def weak_key(target):
         allowed = target.routes.permissions(method, path)
         if is_public(method, path) or allowed == {"catalog:read"}:
             continue
-        reply = target.a.call(method, fill(path), key=key, body={} if method != "GET" else None)
+        reply = target.ask(method, fill(path), key=key, body={} if method != "GET" else None)
         hold(reply.refused, f"{method} {path} let a weak key in: {reply.status}")
         if allowed:
             hold(reply.status in (401, 403), f"{method} {path} looked further before it checked the permission: {reply.status}")
@@ -145,7 +153,7 @@ def customer_elsewhere(target):
     for method, path in target.routes.all:
         if is_public(method, path) or path.startswith("/shop/") or path == "/trade/apply":
             continue
-        reply = target.a.call(method, fill(path), cookie=cookie, body={} if method != "GET" else None)
+        reply = target.ask(method, fill(path), cookie=cookie, body={} if method != "GET" else None)
         hold(reply.refused, f"{method} {path} let a customer in: {reply.status}")
         checked += 1
     return f"{checked} routes"
@@ -162,10 +170,22 @@ def staff_at_the_console(target):
             continue
         hold(not re.search(r"order|customer|product|payment", path), f"the console has a route to shop records: {path}")
         for login in logins:
-            # The console answers only at its own name, which with-ferrum.sh sets.
-            reply = target.client.call(method, fill(path), host="console.localhost",
-                                       body={} if method != "GET" else None, **login)
+            reply = target.ask(method, fill(path), body={} if method != "GET" else None, **login)
             hold(reply.status in (401, 403), f"{method} {path} let a shop in: {reply.status}")
+
+
+@attack("T15 T17", "/v1/invites", "/console/invites")
+def made_up_invitation(target):
+    """An invitation that nobody sent opens no account, at the desk or at the console"""
+    for path in ("/v1/invites/{}", "/console/invites/{}", "/console/invites/{}/confirm"):
+        # The first has the shape of a real one: 32 random bytes.
+        for token in (secrets.token_urlsafe(32), "A" * 43, str(uuid.uuid4()), "null", "%00", "%27%20OR%201%3D1"):
+            body = {"code": "000000"} if path.endswith("confirm") else {"password": "Teal-ladder-" + uuid.uuid4().hex}
+            reply = target.ask("POST", path.format(token), body=body)
+            hold(reply.refused and not reply.cookie(), f"{path} took the made-up token {token[:12]}: {reply}")
+            if path.startswith("/console/"):
+                reply = target.a.call("POST", path.format(token), body=body)
+                hold(reply.status == 404, f"{path} exists at a shop's address: {reply}")
 
 
 @attack("T1", "/shop/checkout", "/shop/orders")
@@ -180,12 +200,16 @@ def receipts(target):
         orders.append(placed.json["order"])
     (one, two) = orders
     path = f"/shop/orders/{one['number']}"
-    hold(a.call("GET", f"{path}?token={one['token']}").ok, "the buyer cannot open the receipt")
+    for paper in ("", "/credit-notes"):
+        hold(a.call("GET", f"{path}{paper}?token={one['token']}").ok, f"the buyer cannot open the receipt{paper}")
     for query in ("", "?token=", "?token=x", f"?token={two['token']}", f"?token={one['token'][:-1]}", f"?token={one['id']}"):
         reply = a.call("GET", path + query)
         hold(reply.refused, f"a receipt opened with `{query[:12]}`")
         hold(a.call("POST", f"{path}/cancel{query}").refused, f"an order was cancelled with `{query[:12]}`")
         hold(a.call("GET", f"{path}/invoice{query}").refused, f"an invoice opened with `{query[:12]}`")
+        hold(a.call("GET", f"{path}/credit-notes{query}").refused, f"credit notes opened with `{query[:12]}`")
+        reply = a.call("POST", f"{path}/returns{query}", body={"lines": [], "reason": "test"})
+        hold(reply.refused, f"a return was asked for with `{query[:12]}`")
     hold(target.b.call("GET", f"{path}?token={one['token']}").refused, "the receipt opens at another shop")
     hold(len(one["token"]) >= 22, "the token is short enough to guess")
 

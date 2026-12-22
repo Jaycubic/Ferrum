@@ -152,17 +152,17 @@ mod tests {
 
     #[tokio::test]
     async fn only_the_right_password_matches() {
-        let password = "teal ladder orbit";
-        let hash = NewPassword::new(password.into(), &email()).unwrap();
+        let password = format!("teal ladder {}", crate::token::recovery_code().unwrap());
+        let hash = NewPassword::new(password.clone(), &email()).unwrap();
         let hash = hash.hash().await.unwrap();
         assert!(hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"));
-        assert!(matches(password.into(), Some(hash.clone())).await.unwrap());
+        assert!(matches(password.clone(), Some(hash.clone())).await.unwrap());
         assert!(
-            !matches("teal ladder orbiT".into(), Some(hash))
+            !matches(password.replace("ladder", "laddeR"), Some(hash))
                 .await
                 .unwrap()
         );
-        assert!(!matches(password.into(), None).await.unwrap());
+        assert!(!matches(password, None).await.unwrap());
     }
 
     #[tokio::test]

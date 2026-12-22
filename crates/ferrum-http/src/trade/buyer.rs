@@ -12,7 +12,7 @@ use ferrum_db::TenantTx;
 use ferrum_db::idempotency::{self, Begin, IdempotencyKey, Stored};
 use ferrum_identity::Address;
 use ferrum_kernel::Money;
-use ferrum_orders::{Audience, Filter, Order, OrderError, OrderState, Owner};
+use ferrum_orders::{Audience, Filter, Order, OrderError, OrderState, Owner, Rules};
 use ferrum_payments::Method;
 use ferrum_pricing::{Quote, QuoteLineRequest, QuoteRequest};
 use ferrum_tenancy::limits::Resource;
@@ -29,7 +29,9 @@ use crate::body::{Page, idempotency_key, ids, limit, once_private, parse, query,
 use crate::catalog::{matching_products, with_path};
 use crate::days::Days;
 use crate::limit::CUSTOMER_INVITE;
-use crate::orders::{CheckoutResult, NextStep, PageQuery, one, page_of, shop_url};
+use crate::orders::{
+    CheckoutResult, NextStep, ORDERING, PageQuery, consult, one, page_of, shop_url,
+};
 use crate::problem::Problem;
 use crate::shop::Customer;
 use crate::state::AppState;
@@ -164,10 +166,19 @@ pub async fn quote(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Json<Quote>, Problem> {
     let request: QuoteRequest = parse(&read(body)?)?;
-    let mut tx = state.db.tenant_tx(&who.scope, "trade.quote").await?;
-    let quote = ferrum_trade::quote(&mut tx, &state.vault, who.id, &request).await?;
-    tx.commit().await?;
-    Ok(Json(quote))
+    let mut rules = Rules::default();
+    loop {
+        let mut tx = state.db.tenant_tx(&who.scope, "trade.quote").await?;
+        let vault = &state.vault;
+        let quote = ferrum_trade::quote(&mut tx, vault, who.id, &request, &mut rules).await?;
+        tx.commit().await?;
+        if let Some(quote) = quote {
+            return Ok(Json(quote));
+        }
+        // A quote has no place to say that offers are missing, so it never leaves them
+        // out: then the answer is `busy`.
+        consult(&mut rules, ORDERING).await?;
+    }
 }
 
 // ---------------------------------------------------------------------- orders
@@ -270,12 +281,18 @@ async fn placed(
     crate::console::room(&mut tx, Resource::Orders, 1).await?;
     drop(tx);
     for _ in 0..TRIES {
-        // The shop's rules may run for seconds, so they come first, in a transaction
-        // that holds no lock.
-        let mut tx = state.db.tenant_tx(&who.scope, "trade.ask").await?;
-        wish.shop_url = shop_url(&mut tx, state, headers).await?;
-        let rules = ferrum_trade::ask(&mut tx, &state.vault, who.id, wish).await?;
-        tx.commit().await?;
+        // The shop's rules may run for seconds, so they come first, while no
+        // transaction is open.
+        let mut rules = Rules::default();
+        loop {
+            let mut tx = state.db.tenant_tx(&who.scope, "trade.ask").await?;
+            wish.shop_url = shop_url(&mut tx, state, headers).await?;
+            ferrum_trade::ask(&mut tx, &state.vault, who.id, wish, &mut rules).await?;
+            tx.commit().await?;
+            if !consult(&mut rules, ORDERING).await? {
+                break;
+            }
+        }
 
         let mut tx = state.db.tenant_tx(&who.scope, ORDER).await?;
         if let Some(order) = earlier(&mut tx, key, asked).await? {

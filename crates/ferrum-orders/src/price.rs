@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use ferrum_db::TenantTx;
-use ferrum_extensions::{
-    Cart, Discount, Refusal, proposed_discounts, proposed_shipping, validate_cart,
-};
+use ferrum_extensions::{Answers, Cart, Discount, Failure, Hook, Refusal, Work};
 use ferrum_kernel::{Money, Qty, VariantId};
 use ferrum_pricing::{
     ProposedDiscount, Quote, QuoteContext, QuoteLineRequest, QuoteRequest, price_cart,
@@ -53,81 +51,151 @@ impl From<&Cart> for Seen {
     }
 }
 
-/// What the shop's own rules answered about one cart. [`ask`] collects it before the
-/// order is placed, because an extension may run for a second and nobody else may
-/// wait for it. An answer counts only for exactly the goods and prices it was given
-/// for.
+/// Answers for one cart. Prices can change while the rules run, so there may be more
+/// than one question for each hook, but not without end.
+const MAX_ANSWERS: usize = 12;
+
+/// What the shop's own rules answered about one cart. They are extensions and may run
+/// for a second, so nobody may wait for them, and a server has few connections to hold
+/// meanwhile. Therefore [`ask`], [`price`] and [`crate::cart::read`] only note the next
+/// question. Commit, let [`Rules::run`] answer it, and call them again until nothing
+/// waits. An answer counts only for exactly the goods and prices it was given for.
 #[derive(Default)]
 pub struct Rules {
-    discounts: Option<(Seen, Vec<Discount>)>,
-    shipping: Option<(Seen, Option<Money>)>,
-    checked: Option<(Seen, Vec<Refusal>)>,
+    known: Vec<(Hook, Seen, Answers)>,
+    waiting: Option<Work>,
+    failures: Vec<Failure>,
     total: Option<Money>,
+    without: bool,
+    skipped: bool,
 }
 
-/// Asks the extensions now, or repeats what they said before.
+/// Notes a question that has no answer yet, or repeats only what was said before.
 enum Ask<'a> {
     Now(&'a mut Rules),
     Before(&'a Rules),
 }
 
-fn same<'a, T>(known: Option<&'a (Seen, T)>, cart: &Cart) -> Result<&'a T, OrderError> {
-    known
-        .filter(|(seen, _)| *seen == Seen::from(cart))
-        .map(|(_, answer)| answer)
-        .ok_or(OrderError::AskAgain)
-}
-
 impl Ask<'_> {
-    async fn discounts(
+    async fn answers(
         &mut self,
         tx: &mut TenantTx,
+        hook: Hook,
         cart: &Cart,
-    ) -> Result<Vec<Discount>, OrderError> {
-        match self {
-            Self::Now(rules) => {
-                let answer = proposed_discounts(tx, cart).await?;
-                rules.discounts = Some((cart.into(), answer.clone()));
-                Ok(answer)
-            }
-            Self::Before(rules) => same(rules.discounts.as_ref(), cart).cloned(),
+    ) -> Result<Answers, OrderError> {
+        let rules = match self {
+            Self::Now(rules) => rules,
+            Self::Before(rules) => return rules.known(hook, cart).cloned(),
+        };
+        if let Ok(known) = rules.known(hook, cart) {
+            return Ok(known.clone());
         }
-    }
-
-    async fn shipping(
-        &mut self,
-        tx: &mut TenantTx,
-        cart: &Cart,
-    ) -> Result<Option<Money>, OrderError> {
-        match self {
-            Self::Now(rules) => {
-                let answer = proposed_shipping(tx, cart).await?.map(|one| one.cost);
-                rules.shipping = Some((cart.into(), answer));
-                Ok(answer)
+        match ferrum_extensions::prepare(tx, hook, cart).await? {
+            Some(_) if rules.without => {
+                rules.skipped = true;
+                Ok(Answers::default())
             }
-            Self::Before(rules) => same(rules.shipping.as_ref(), cart).copied(),
+            Some(work) => {
+                rules.waiting = Some(work);
+                Err(OrderError::AskAgain)
+            }
+            None => {
+                let nothing = Answers::default();
+                rules.known.push((hook, cart.into(), nothing.clone()));
+                Ok(nothing)
+            }
         }
     }
 }
 
-/// Runs the shop's extensions for an order that is about to be placed. Do this in a
-/// short transaction of its own, commit it, and then call [`crate::place`]. If that
-/// answers [`OrderError::AskAgain`], prices changed in between: do both again.
-pub async fn ask(tx: &mut TenantTx, vault: &Vault, new: &NewOrder) -> Result<Rules, OrderError> {
-    let mut rules = Rules::default();
+/// Collects what the shop's extensions say about an order that is about to be placed.
+/// Commit, and call [`Rules::run`]; if that ran something, do both again. Then call
+/// [`crate::place`]. If that answers [`OrderError::AskAgain`], prices changed in
+/// between: begin again with new rules.
+pub async fn ask(
+    tx: &mut TenantTx,
+    vault: &Vault,
+    new: &NewOrder,
+    rules: &mut Rules,
+) -> Result<(), OrderError> {
     if new.lines.is_empty() {
         return Err(OrderError::EmptyCart);
     }
     let asked = new.asked();
-    let priced = price_by(tx, vault, &asked, &mut Ask::Now(&mut rules)).await?;
+    let Some(priced) = price(tx, vault, &asked, rules).await? else {
+        return Ok(());
+    };
     let cart = for_extensions(&priced.quote, &asked, Some(priced.quote.shipping))?;
-    let refusals = validate_cart(tx, &cart).await?;
-    rules.checked = Some(((&cart).into(), refusals));
-    rules.total = Some(priced.quote.total);
-    Ok(rules)
+    let checked = Ask::Now(rules).answers(tx, Hook::Validate, &cart).await;
+    if rules.pause(checked)?.is_some() {
+        rules.total = Some(priced.quote.total);
+    }
+    Ok(())
 }
 
 impl Rules {
+    /// For whoever needs only what goods cost before the shop's own offers.
+    #[must_use]
+    pub fn without() -> Self {
+        Self {
+            without: true,
+            ..Self::default()
+        }
+    }
+
+    /// From now on the shop's extensions are not asked. That is good enough to show a
+    /// cart. An order cannot be placed with it: [`crate::place`] answers
+    /// [`OrderError::AskAgain`].
+    pub fn go_without(&mut self) {
+        self.waiting = None;
+        self.without = true;
+    }
+
+    /// Whether an extension was left out because of that.
+    pub(crate) fn skipped(&self) -> bool {
+        self.skipped
+    }
+
+    /// Lets the extensions answer what waits; false if nothing did. It may take seconds,
+    /// so hold no transaction. After [`ferrum_extensions::ExtensionError::Busy`] the
+    /// question still waits, and this can be called again.
+    pub async fn run(&mut self) -> Result<bool, OrderError> {
+        let Some(work) = &self.waiting else {
+            return Ok(false);
+        };
+        if self.known.len() >= MAX_ANSWERS {
+            return Err(OrderError::AskAgain);
+        }
+        let mut answers = work.run().await?;
+        self.failures.append(&mut answers.failures);
+        self.known.push((work.hook(), work.cart().into(), answers));
+        self.waiting = None;
+        Ok(true)
+    }
+
+    /// Writes down which extensions failed, for the shop to see.
+    async fn record(&mut self, tx: &mut TenantTx) -> Result<(), OrderError> {
+        let failures = std::mem::take(&mut self.failures);
+        Ok(ferrum_extensions::record(tx, &failures).await?)
+    }
+
+    fn known(&self, hook: Hook, cart: &Cart) -> Result<&Answers, OrderError> {
+        let seen = Seen::from(cart);
+        self.known
+            .iter()
+            .find(|(of, about, _)| *of == hook && *about == seen)
+            .map(|(_, _, answers)| answers)
+            .ok_or(OrderError::AskAgain)
+    }
+
+    /// `None` if a question stopped the work.
+    fn pause<T>(&self, done: Result<T, OrderError>) -> Result<Option<T>, OrderError> {
+        match done {
+            Err(OrderError::AskAgain) if self.waiting.is_some() => Ok(None),
+            done => done.map(Some),
+        }
+    }
+
     /// What the order costs, with delivery and tax, if nothing changes until it is
     /// placed.
     #[must_use]
@@ -142,23 +210,25 @@ impl Rules {
         asked: &Asked<'_>,
     ) -> Result<Vec<Refusal>, OrderError> {
         let cart = for_extensions(quote, asked, Some(quote.shipping))?;
-        same(self.checked.as_ref(), &cart).cloned()
+        Ok(self.known(Hook::Validate, &cart)?.refusals.clone())
     }
 }
 
 /// Prices goods as they cost now, with the discounts and the delivery cost that the
 /// shop's extensions propose. The cart shows this and an order is placed with this,
-/// so they cannot disagree. Extensions run in here, so hold no lock that others wait
-/// for.
+/// so they cannot disagree. `None` while a question waits in `rules`.
 pub async fn price(
     tx: &mut TenantTx,
     vault: &Vault,
     asked: &Asked<'_>,
-) -> Result<Priced, OrderError> {
-    price_by(tx, vault, asked, &mut Ask::Now(&mut Rules::default())).await
+    rules: &mut Rules,
+) -> Result<Option<Priced>, OrderError> {
+    rules.record(tx).await?;
+    let priced = price_by(tx, vault, asked, &mut Ask::Now(rules)).await;
+    rules.pause(priced)
 }
 
-/// Like [`price`], but runs nothing.
+/// Like [`price`], but asks nothing new.
 pub(crate) async fn price_with(
     tx: &mut TenantTx,
     vault: &Vault,
@@ -186,9 +256,8 @@ async fn price_by(
     };
     let mut quote = price_cart(tx, vault, &request, context.clone()).await?;
 
-    let proposed = ask
-        .discounts(tx, &for_extensions(&quote, asked, None)?)
-        .await?;
+    let cart = for_extensions(&quote, asked, None)?;
+    let proposed = ask.answers(tx, Hook::Discount, &cart).await?.discounts;
     if !proposed.is_empty() {
         context.proposed = few(proposed)?;
         quote = price_cart(tx, vault, &request, context.clone()).await?;
@@ -202,8 +271,8 @@ async fn price_by(
         let goods = quote.subtotal.checked_sub(quote.discount)?;
         let mut cost = delivery.cost_for(goods);
         let cart = for_extensions(&quote, asked, Some(cost))?;
-        if let Some(lower) = ask.shipping(tx, &cart).await? {
-            cost = lower;
+        if let Some(lower) = ask.answers(tx, Hook::Shipping, &cart).await?.shipping {
+            cost = lower.cost;
         }
         if cost.minor() > 0 {
             context.shipping = Some(cost);

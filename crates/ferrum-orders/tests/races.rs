@@ -114,11 +114,7 @@ async fn a_hundred_invoices_at_once_have_no_gap() {
         buyers.spawn(async move {
             let order = shop.order(&[(shirt, 1)], Method::Cod);
             if n % 3 == 0 {
-                let mut tx = shop.tx().await;
-                let rules = ferrum_orders::ask(&mut tx, &shop.vault, &order)
-                    .await
-                    .unwrap();
-                drop(tx);
+                let rules = shop.consult(&order).await.unwrap();
                 if let Ok(mut tx) = shop.t.db.tenant_tx(&shop.a, "test").await {
                     // It has its number, and then something goes wrong.
                     let _ = ferrum_orders::place(&mut tx, &shop.vault, &order, &rules).await;
@@ -297,7 +293,7 @@ fn endless() -> Vec<u8> {
     .unwrap()
 }
 
-/// While one buyer's rules still run, and their transaction is open, others buy the
+/// While the transaction that asked one buyer's slow rules is still open, others buy the
 /// same product with the same coupon.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_slow_extension_holds_up_nobody_else() {
@@ -320,18 +316,15 @@ async fn a_slow_extension_holds_up_nobody_else() {
     }
     let mut order = shop.order(&[(shirt, 1)], Method::Cod);
     order.coupon = Some("TEN".into());
+    let mut rules = shop.consult(&order).await.unwrap();
     let mut slow = shop.tx().await;
-    ferrum_orders::ask(&mut slow, &shop.vault, &order)
+    ferrum_orders::ask(&mut slow, &shop.vault, &order, &mut rules)
         .await
         .unwrap();
     for _ in 0..3 {
         let mut other = shop.order(&[(shirt, 1)], Method::Cod);
         other.coupon = Some("TEN".into());
-        let mut tx = shop.tx().await;
-        let rules = ferrum_orders::ask(&mut tx, &shop.vault, &other)
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
+        let rules = shop.consult(&other).await.unwrap();
         // Not `Busy`: with a lock in the way this would fail after two seconds.
         let started = std::time::Instant::now();
         let mut tx = shop.tx().await;
@@ -350,10 +343,8 @@ async fn old_answers_of_the_rules_do_not_count() {
     let shop = Shop::new().await;
     let shirt = shop.item("shirt", 11_800, 1, 10).await;
     let mut order = shop.order(&[(shirt, 1)], Method::Cod);
+    let rules = shop.consult(&order).await.unwrap();
     let mut tx = shop.tx().await;
-    let rules = ferrum_orders::ask(&mut tx, &shop.vault, &order)
-        .await
-        .unwrap();
     order.lines[0].quantity = 2;
     let placed = ferrum_orders::place(&mut tx, &shop.vault, &order, &rules).await;
     assert!(matches!(placed, Err(OrderError::AskAgain)));

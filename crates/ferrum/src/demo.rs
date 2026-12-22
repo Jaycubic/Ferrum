@@ -13,7 +13,7 @@ use ferrum_db::{Owner, TenantScope};
 use ferrum_identity::staff::HashedPassword;
 use ferrum_identity::{Address, CustomerId, Email, NewPassword, Token, customer, staff, totp};
 use ferrum_kernel::{Currency, LocationId, Money, Qty, VariantId};
-use ferrum_orders::{Buyer, NewOrder};
+use ferrum_orders::{Buyer, NewOrder, Rules};
 use ferrum_payments::{Method, RazorpayKeys};
 use ferrum_pricing::{PromotionInput, PromotionKind, QuoteLineRequest, Tier};
 use ferrum_stock::{Line, Location};
@@ -527,9 +527,15 @@ impl Shop<'_> {
             agreed: rupees(100_000),
             shop_url: None,
         };
-        let mut tx = self.owner.tenant_tx(self.scope, OP).await?;
-        let rules = ferrum_trade::ask(&mut tx, self.vault, buyer_id, &wish).await?;
-        tx.commit().await?;
+        let mut rules = Rules::default();
+        loop {
+            let mut tx = self.owner.tenant_tx(self.scope, OP).await?;
+            ferrum_trade::ask(&mut tx, self.vault, buyer_id, &wish, &mut rules).await?;
+            tx.commit().await?;
+            if !rules.run().await? {
+                break;
+            }
+        }
         let mut tx = self.owner.tenant_tx(self.scope, OP).await?;
         let placed = ferrum_trade::place(&mut tx, self.vault, buyer_id, &wish, &rules).await?;
         let paid = Some("DEMO TRANSFER 1");
@@ -563,9 +569,15 @@ impl Shop<'_> {
             actor: "shopper".to_owned(),
             shop_url: None,
         };
-        let mut tx = self.owner.tenant_tx(self.scope, OP).await?;
-        let rules = ferrum_orders::ask(&mut tx, self.vault, &new).await?;
-        tx.commit().await?;
+        let mut rules = Rules::default();
+        loop {
+            let mut tx = self.owner.tenant_tx(self.scope, OP).await?;
+            ferrum_orders::ask(&mut tx, self.vault, &new, &mut rules).await?;
+            tx.commit().await?;
+            if !rules.run().await? {
+                break;
+            }
+        }
         let mut tx = self.owner.tenant_tx(self.scope, OP).await?;
         let placed = ferrum_orders::place(&mut tx, self.vault, &new, &rules).await?;
         let gateway = format!("order_{}", Uuid::now_v7().simple());

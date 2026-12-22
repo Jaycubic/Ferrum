@@ -47,17 +47,25 @@ def who_is_a_customer(target):
 
 @attack("T15", "/shop/session")
 def guessed_code(target):
-    """Sign-in codes cannot be guessed one after the other"""
-    email = target.a.need("customers")[1]["email"]
-    target.a.call("POST", "/shop/session/code", body={"email": email}, idempotency=False)
+    """After forty wrong guesses even the right sign-in code is worthless"""
+
+    def enter(email, code):
+        return target.a.call("POST", "/shop/session", body={"email": email, "code": code}, idempotency=False, patient=False)
+
+    honest, victim = (f"{uuid.uuid4().hex}@example.test" for _ in range(2))
+    for email in (honest, victim):
+        reply = target.a.call("POST", "/shop/session/code", body={"email": email}, idempotency=False)
+        hold(reply.ok, f"no code was sent: {reply}")
+    # A code that nobody guessed at must work, or the refusal below would prove nothing.
+    reply = enter(honest, target.code_for(honest))
+    hold(reply.ok, f"an untouched code does not work: {reply}")
+    right = target.code_for(victim)
     for guess in range(40):
-        reply = target.a.call("POST", "/shop/session", body={"email": email, "code": f"{guess:06}"},
-                              idempotency=False, patient=False)
-        hold(reply.refused, f"the code {guess:06} was accepted")
-        if reply.status == 429:
-            return f"stopped after {guess + 1} guesses"
-    # Without a 429 the code itself must have died, which cannot be seen from here.
-    hold(False, "forty guesses were allowed")
+        reply = enter(victim, f"{(int(right) + 1 + guess) % 1_000_000:06}")
+        hold(reply.refused, f"a wrong code was accepted: {reply}")
+    reply = enter(victim, right)
+    hold(reply.refused, "the code still works after forty wrong guesses")
+    return f"the right code was then refused with {reply.status}"
 
 
 @attack("T15", "/v1/session")

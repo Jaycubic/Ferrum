@@ -32,6 +32,7 @@ function Full({ cart }: { cart: Cart }) {
         {cart.quote ? <Totals quote={cart.quote} place={cart.pincode} /> : <p>{stuck ? "Remove what is sold out to see your total." : cart.pincode ? `We have no price for delivery to ${cart.pincode}. Use another pincode.` : "The total cannot be worked out right now. Reload the page."}</p>}
         {!stuck && <Place cart={cart} />}
         <Coupon cart={cart} />
+        {cart.problems.filter((p) => p.code === "rules_busy").map((p) => <Note key={p.code} tone="wait">{p.detail}</Note>)}
         {stuck && <Note tone="wait">Fix the marked products to go on.</Note>}
         {/* A full page load, so that only checkout runs under the wider payment policy. */}
         {stuck || !cart.quote ? <Button look="primary" wide disabled>Check out</Button> : <ButtonLink look="primary" wide to="/checkout" reloadDocument>Check out</ButtonLink>}

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use ferrum_db::{DbError, TenantTx};
 use ferrum_identity::{CustomerId, Email, customer};
 use ferrum_kernel::{Currency, Money, VariantId};
-use ferrum_orders::{Decision as Answer, OrderError, OrderState, Placed};
+use ferrum_orders::{Decision as Answer, OrderError, OrderState, Placed, Rules};
 use ferrum_payments::{Method, ledger};
 use ferrum_pricing::{PriceListInput, PriceListKind, QuoteLineRequest, QuoteRequest, Tier};
 use ferrum_storefront::local_date;
@@ -122,9 +122,25 @@ fn wish(item: VariantId, quantity: u32, method: Method) -> Wish {
     }
 }
 
+async fn consult(shop: &Shop, who: CustomerId, wish: &Wish) -> Result<Rules, TradeError> {
+    let mut rules = Rules::default();
+    loop {
+        trade!(shop, |tx| ferrum_trade::ask(
+            tx,
+            &shop.vault,
+            who,
+            wish,
+            &mut rules
+        ))?;
+        if !rules.run().await? {
+            return Ok(rules);
+        }
+    }
+}
+
 async fn buy(shop: &Shop, who: CustomerId, wish: &Wish) -> Result<Placed, TradeError> {
     loop {
-        let rules = trade!(shop, |tx| ferrum_trade::ask(tx, &shop.vault, who, wish))?;
+        let rules = consult(shop, who, wish).await?;
         match trade!(shop, |tx| ferrum_trade::place(
             tx,
             &shop.vault,
@@ -758,7 +774,7 @@ async fn refused(shop: &Shop, who: CustomerId, item: VariantId) {
     assert!(not_active(buy(shop, who, &new).await.err().unwrap()));
     let mut tx = shop.tx().await;
     let vault = &shop.vault;
-    let quote = ferrum_trade::quote(&mut tx, vault, who, &request).await;
+    let quote = ferrum_trade::quote(&mut tx, vault, who, &request, &mut Rules::default()).await;
     assert!(not_active(quote.err().unwrap()));
     let rows = ferrum_trade::catalog(&mut tx, who, None, None, 10).await;
     assert!(not_active(rows.err().unwrap()));
@@ -774,7 +790,7 @@ async fn a_suspension_counts_at_the_last_moment() {
     let shirt = shop.item("shirt", PRICE, 1, 100).await;
     let (id, admin) = school(&shop, 10 * ONE).await;
     let new = wish(shirt, 1, Method::Credit);
-    let rules = trade!(shop, |tx| ferrum_trade::ask(tx, &shop.vault, admin, &new)).unwrap();
+    let rules = consult(&shop, admin, &new).await.unwrap();
     let mut closed = contract(10 * ONE);
     closed.state = OrganisationState::Suspended;
     update(&shop, id, &closed).await;
@@ -1072,7 +1088,7 @@ async fn a_price_that_rises_in_between_still_needs_approval() {
     let buyer = join(&shop, id, "buyer@example.test", Role::Buyer, Some(ONE)).await;
     let who = CustomerId(buyer.customer_id);
     let new = wish(shirt, 1, Method::Test);
-    let rules = trade!(shop, |tx| ferrum_trade::ask(tx, &shop.vault, who, &new)).unwrap();
+    let rules = consult(&shop, who, &new).await.unwrap();
     let mut tx = shop.tx().await;
     let base = ferrum_pricing::base_list(&mut tx).await.unwrap().id;
     let tier = Tier {

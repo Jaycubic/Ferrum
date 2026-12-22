@@ -147,14 +147,15 @@ async fn sellable(
     Ok(infos.into_iter().filter_map(row).collect())
 }
 
-/// Prices a cart on the organisation's contract. It runs the shop's extensions, so
-/// it holds no lock.
+/// Prices a cart on the organisation's contract. `None` while a question to the shop's
+/// extensions waits in `rules`: commit, call [`Rules::run`], and ask again.
 pub async fn quote(
     tx: &mut TenantTx,
     vault: &Vault,
     who: CustomerId,
     request: &QuoteRequest,
-) -> Result<Quote, TradeError> {
+    rules: &mut Rules,
+) -> Result<Option<Quote>, TradeError> {
     let head = Acting::read(tx, who).await?.organisation;
     head.must_buy()?;
     if request.coupon.is_some() {
@@ -168,11 +169,13 @@ pub async fn quote(
         pincode: request.pincode.as_deref(),
         price_list: head.price_list_id,
     };
-    let priced = ferrum_orders::price(tx, vault, &asked).await?;
+    let Some(priced) = ferrum_orders::price(tx, vault, &asked, rules).await? else {
+        return Ok(None);
+    };
     if request.pincode.is_some() && priced.delivery.is_none() {
         return Err(OrderError::NoDelivery.into());
     }
-    Ok(priced.quote)
+    Ok(Some(priced.quote))
 }
 
 /// What a member wants to order. It has no price: `agreed` only says what the member
@@ -232,17 +235,18 @@ async fn order(
     })
 }
 
-/// Asks the shop's extensions about an order, as [`ferrum_orders::ask`] does. Commit,
-/// and then call [`place`].
+/// Collects what the shop's extensions say about an order, as [`ferrum_orders::ask`]
+/// does. Repeat it with [`Rules::run`] until nothing waits, and then call [`place`].
 pub async fn ask(
     tx: &mut TenantTx,
     vault: &Vault,
     who: CustomerId,
     wish: &Wish,
-) -> Result<Rules, TradeError> {
+    rules: &mut Rules,
+) -> Result<(), TradeError> {
     let head = Acting::read(tx, who).await?.organisation;
     let new = order(tx, vault, who, &head, wish).await?;
-    Ok(ferrum_orders::ask(tx, vault, &new).await?)
+    Ok(ferrum_orders::ask(tx, vault, &new, rules).await?)
 }
 
 /// Places an order for the organisation of whoever is signed in. It is all or
@@ -454,8 +458,9 @@ async fn price_again(
             pincode: None,
             price_list: head.price_list_id,
         };
-        match ferrum_orders::price(tx, vault, &asked).await {
-            Ok(priced) => return Ok(Some(priced.quote)),
+        // Only the price of each piece is compared, and extensions do not change that.
+        match ferrum_orders::price(tx, vault, &asked, &mut Rules::without()).await {
+            Ok(priced) => return Ok(priced.map(|priced| priced.quote)),
             Err(OrderError::Pricing(PricingError::NotSold(gone))) => {
                 lines.retain(|line| !gone.contains(&VariantId(line.variant_id)));
                 for id in gone {

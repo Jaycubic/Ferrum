@@ -7,8 +7,8 @@
 //! organisation:
 //!
 //! ```text
-//! pub async fn ask(tx: &mut TenantTx, vault: &Vault, new: &NewOrder)
-//!     -> Result<Rules, OrderError>;
+//! pub async fn ask(tx: &mut TenantTx, vault: &Vault, new: &NewOrder, rules: &mut Rules)
+//!     -> Result<(), OrderError>;
 //! pub async fn place(tx: &mut TenantTx, vault: &Vault, new: &NewOrder, rules: &Rules)
 //!     -> Result<Placed, OrderError>;
 //!
@@ -31,9 +31,11 @@
 //! }
 //! ```
 //!
-//! [`ask`] runs the shop's extensions, which may take seconds. Call it in a
-//! transaction of its own and commit that; then call [`place`] in the next one. If
-//! prices changed in between, [`place`] answers [`OrderError::AskAgain`]: repeat both.
+//! The shop's extensions may run for seconds, and no transaction may be open meanwhile.
+//! So call [`ask`] in a transaction of its own, commit that, and call [`Rules::run`].
+//! While that answers true, do both again; then call [`place`] in the next transaction.
+//! If prices changed in between, [`place`] answers [`OrderError::AskAgain`]: begin again
+//! with new [`Rules`].
 //!
 //! **For the trade module.** Credit needs no trait: lock the organisation's row,
 //! compute its limit less [`ferrum_payments::ledger::on_account`], and pass the rest as

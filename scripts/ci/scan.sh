@@ -10,6 +10,8 @@ mkdir -p "${2:?name a folder for the results}"
 results=$(cd "$2" && pwd)
 length=${3:-short}
 engine=${FERRUM_CONTAINER_ENGINE:-podman}
+# What ZAP may use, in whole gigabytes.
+gigabytes=${FERRUM_SCAN_GIGABYTES:-2}
 zap=ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
 schemathesis=docker.io/schemathesis/schemathesis:4.36.4@sha256:b1974efe09adc29826a6cf7377bc972504c8f138a814706fb43bf86bc737073c
 # The strongest key of an invented shop on a throwaway database.
@@ -26,15 +28,19 @@ if [ "$engine" = podman ]; then
 fi
 run_zap() {
     cp "$here/../../.github/zap/rules.tsv" "$results/rules.tsv"
+    # ZAP plans with a quarter of the machine, not of its container, and is killed
+    # when it takes that. So it is told: half for ZAP, half for Python and the browser.
     # In a rootless container, root is the user who started it.
-    "$engine" run --rm --network "$network" --user root --memory "${FERRUM_SCAN_MEMORY:-2g}" --env ZAP_AUTH_HEADER_VALUE -v "$results:/zap/wrk:rw" "$zap" "$@"
+    "$engine" run --rm --network "$network" --user root --memory "${gigabytes}g" --env ZAP_AUTH_HEADER_VALUE \
+        -v "$results:/zap/wrk:rw" "$zap" "$@" -z "-Xmx$((gigabytes * 512))m"
 }
 
 case $scanner in
 schemathesis)
     examples=15
     [ "$length" = long ] && examples=150
-    "$engine" run --rm --network host --memory "${FERRUM_SCAN_MEMORY:-1g}" "$schemathesis" run "$FERRUM_BASE_URL/openapi.json" \
+    "$engine" run --rm --network host --memory 1g \
+        --env SCHEMATHESIS_HOOKS=/hooks.py -v "$here/schemathesis_hooks.py:/hooks.py:ro" "$schemathesis" run "$FERRUM_BASE_URL/openapi.json" \
         --header "Authorization: Bearer $key" \
         --checks not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance,ignored_auth \
         --max-examples "$examples" --workers 2 --request-timeout 25 --seed 7400 | tee "$results/schemathesis.txt"

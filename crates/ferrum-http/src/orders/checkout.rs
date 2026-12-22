@@ -24,7 +24,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cart::{Visitor, actor, shop_url};
-use super::one;
+use super::{ORDERING, consult, one};
 use crate::body::{idempotency_key, parse, read};
 use crate::console::room;
 use crate::problem::Problem;
@@ -195,22 +195,15 @@ async fn place(
 ) -> Placing {
     let mut again = OrderError::AskAgain;
     for _ in 0..TRIES {
-        // The shop's rules may run for seconds, so they come first, in a transaction
-        // that holds no lock.
+        // The shop's rules may run for seconds, so they come first, while nothing is
+        // locked.
         let mut tx = state.db.tenant_tx(&visitor.scope, "checkout.read").await?;
         let new = order(&mut tx, state, visitor, headers, input).await?;
         tx.commit().await?;
-        let mut tx = state.db.tenant_tx(&visitor.scope, "checkout.ask").await?;
         let rules = match &new {
-            Some((_, new)) => match ferrum_orders::ask(&mut tx, &state.vault, new).await {
-                Ok(rules) => rules,
-                // Perhaps the same request, sent twice, has just emptied the cart.
-                Err(OrderError::EmptyCart) => Rules::default(),
-                Err(error) => return Err(error),
-            },
+            Some((_, new)) => ask(state, visitor, new).await?,
             None => Rules::default(),
         };
-        tx.commit().await?;
 
         match write(state, visitor, headers, input, key, asked, &rules).await {
             Err(OrderError::AskAgain) => again = OrderError::AskAgain,
@@ -218,6 +211,23 @@ async fn place(
         }
     }
     Err(again)
+}
+
+/// What the shop's rules say about the order. No transaction is open while they run.
+async fn ask(state: &AppState, visitor: &Visitor, new: &NewOrder) -> Result<Rules, OrderError> {
+    let mut rules = Rules::default();
+    loop {
+        let mut tx = state.db.tenant_tx(&visitor.scope, "checkout.ask").await?;
+        match ferrum_orders::ask(&mut tx, &state.vault, new, &mut rules).await {
+            // Perhaps the same request, sent twice, has just emptied the cart.
+            Err(OrderError::EmptyCart) => return Ok(rules),
+            asked => asked?,
+        }
+        tx.commit().await?;
+        if !consult(&mut rules, ORDERING).await? {
+            return Ok(rules);
+        }
+    }
 }
 
 async fn write(

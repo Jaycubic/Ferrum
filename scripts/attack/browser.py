@@ -4,7 +4,7 @@
 import re
 import uuid
 
-from suite import NotBuilt, attack, hold
+from suite import CONSOLE, NotBuilt, attack, hold
 
 EVIL = "https://evil.example.test"
 
@@ -30,8 +30,12 @@ def headers_of_pages(target):
     page = target.a.call("GET", "/", headers={"Accept": "text/html"})
     if page.status == 404 or "html" not in (page.header("content-type") or ""):
         raise NotBuilt("Ferrum does not serve the web interface yet")
+    hidden = target.a.call("GET", "/operator", headers={"Accept": "text/html"})
+    hold(hidden.status == 404, f"the operator's page exists at a shop's address: {hidden}")
     for path in ("/", "/checkout", "/cart", "/desk", "/trade-desk", "/operator"):
-        page = target.a.call("GET", path, headers={"Accept": "text/html"})
+        host = CONSOLE if path == "/operator" else target.a.host
+        page = target.client.call("GET", path, host=host, headers={"Accept": "text/html"})
+        hold(page.ok, f"there is no page to look at: {page}")
         policy = {p.split()[0]: p.split()[1:] for p in (page.header("content-security-policy") or "").split(";") if p.strip()}
         hold(policy, f"{path} has no Content-Security-Policy")
         scripts = policy.get("script-src", policy.get("default-src", ["*"]))

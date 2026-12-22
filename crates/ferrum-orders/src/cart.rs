@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::OrderError;
-use crate::price::{Asked, price};
+use crate::price::{Asked, Rules, price};
 use crate::secret::Secret;
 
 const TOKEN: &str = "orders.cart";
@@ -40,6 +40,8 @@ pub enum ProblemCode {
     NotSold,
     PackSize,
     CouponNotValid,
+    /// The shop's own offers are missing from the quote. It does not stop an order.
+    RulesBusy,
 }
 
 /// Why a cart cannot be ordered as it is.
@@ -291,12 +293,10 @@ pub async fn set_coupon(
     .execute(tx.conn())
     .await?;
     if code.is_some() {
-        let now = read(tx, vault, cart).await?;
-        let refused = now
-            .problems
-            .iter()
-            .any(|problem| problem.code == ProblemCode::CouponNotValid);
-        if refused {
+        // The shop's extensions cannot make a code work, so they are not asked.
+        let now = read(tx, vault, cart, &mut Rules::without()).await?;
+        let refused = |problem: &CartProblem| problem.code == ProblemCode::CouponNotValid;
+        if now.is_some_and(|now| now.problems.iter().any(refused)) {
             return Err(PricingError::CouponNotValid.into());
         }
     }
@@ -379,8 +379,14 @@ pub async fn clear(tx: &mut TenantTx, cart: Uuid) -> Result<(), OrderError> {
 }
 
 /// The cart with today's prices and stock. What cannot be bought stays in the list with
-/// a problem, and is not in the quote.
-pub async fn read(tx: &mut TenantTx, vault: &Vault, cart: Uuid) -> Result<Cart, OrderError> {
+/// a problem, and is not in the quote. `None` while a question waits in `rules`: commit,
+/// call [`Rules::run`], and read again.
+pub async fn read(
+    tx: &mut TenantTx,
+    vault: &Vault,
+    cart: Uuid,
+    rules: &mut Rules,
+) -> Result<Option<Cart>, OrderError> {
     let (wanted, coupon) = contents(tx, cart).await?;
     let tenant = tx.tenant().0;
     let pincode: Option<String> =
@@ -440,9 +446,15 @@ pub async fn read(tx: &mut TenantTx, vault: &Vault, cart: Uuid) -> Result<Cart, 
             pincode: pincode.as_deref(),
             price_list: None,
         };
-        match price(tx, vault, &asked).await {
-            Ok(priced) => {
+        match price(tx, vault, &asked, rules).await {
+            Ok(None) => return Ok(None),
+            Ok(Some(priced)) => {
                 answer.quote = Some(priced.quote);
+                if rules.skipped() {
+                    let detail = "This shop's own offers are not in this total yet. \
+                                  Look again in a moment.";
+                    answer.problem(None, ProblemCode::RulesBusy, detail);
+                }
                 break;
             }
             Err(OrderError::Pricing(PricingError::CouponNotValid)) if coupon.is_some() => {
@@ -459,7 +471,7 @@ pub async fn read(tx: &mut TenantTx, vault: &Vault, cart: Uuid) -> Result<Cart, 
             Err(error) => return Err(error),
         }
     }
-    Ok(answer)
+    Ok(Some(answer))
 }
 
 impl Cart {

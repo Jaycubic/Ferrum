@@ -175,6 +175,15 @@ impl Problem {
         )
     }
 
+    /// `what` is a module of `ferrum_tenancy::plan`.
+    pub fn not_in_plan(what: &str) -> Self {
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "not_in_plan",
+            format!("The shop's plan does not include this: {what}. Ask the operator for another."),
+        )
+    }
+
     pub fn wrong_sign_in() -> Self {
         Self::new(
             StatusCode::UNAUTHORIZED,
