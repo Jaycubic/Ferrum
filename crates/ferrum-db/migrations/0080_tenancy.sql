@@ -340,11 +340,14 @@ AS $$
     SELECT id FROM made
 $$;
 
--- The same id back while the shop is still being set up, and null ever after.
+-- The same id back while the shop is still being set up, for an hour, and null ever after.
 CREATE FUNCTION directory.unfinished_tenant(which uuid)
 RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
-AS $$ SELECT t.id FROM directory.tenant AS t WHERE t.id = which AND t.handed_over_at IS NULL $$;
+AS $$
+    SELECT t.id FROM directory.tenant AS t
+    WHERE t.id = which AND t.handed_over_at IS NULL AND t.created_at > now() - interval '1 hour'
+$$;
 
 CREATE FUNCTION directory.hand_over(which uuid)
 RETURNS void

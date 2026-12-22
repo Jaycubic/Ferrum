@@ -22,6 +22,9 @@ PUBLIC = [
     # These need the secret token of the order, which has an attack of its own.
     ("*", r"/shop/orders/\{\w+\}(/(cancel|returns|invoice|credit-notes))?"),
     ("POST", r"/shop/test-payments/\{\w+\}"),
+    # These need a signature of the gateway or of the host, which `made_up_claims` attacks.
+    ("POST", r"/shop/payments/\{\w+\}/razorpay"),
+    ("POST", r"/shop/session/host"),
     ("POST", r"/hooks/.*"),
     ("POST", r"/v1/session"),
     ("DELETE", r"/v1/session"),

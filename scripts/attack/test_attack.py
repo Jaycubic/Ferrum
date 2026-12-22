@@ -26,6 +26,7 @@ CAUGHT_BY = {
     "flash": "flash_sale",
     "refund": "greedy_refund",
     "signature": "forged_payment",
+    "claim": "made_up_claims",
     "amount": "wrong_and_repeated_payment",
     "old": "wrong_and_repeated_payment",
     "event": "wrong_and_repeated_payment",

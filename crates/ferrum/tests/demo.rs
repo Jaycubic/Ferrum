@@ -119,9 +119,11 @@ async fn the_demo_prints_what_its_document_says() {
         let mut tx = t.db.tenant_tx(&scope, "test").await.unwrap();
         let waits: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM payments.attempt AS a JOIN orders.head AS h USING (tenant_id, order_id)
-             WHERE a.gateway_order_id = $1 AND a.state = 'pending' AND h.state = 'payment_pending'",
+             WHERE a.gateway_order_id = $1 AND a.payment_id = $2::uuid
+               AND a.state = 'pending' AND h.state = 'payment_pending'",
         )
         .bind(gateway)
+        .bind(pending["payment_id"].as_str())
         .fetch_one(tx.conn())
         .await
         .unwrap();

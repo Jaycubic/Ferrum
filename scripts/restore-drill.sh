@@ -81,13 +81,24 @@ run "$folder" restore.sh "$folder/$(basename "$1")" "$database"
 
 server=${address%%\?*}
 restored=${server%/*}/$database${address#"$server"}
+# As in the program's own check: `directory` and `tenancy` are kept from the shops by
+# their grants, not by row security.
 unprotected=$(psql -XAtq --dbname="$restored" -v ON_ERROR_STOP=1 -c "
-    SELECT count(*) FROM pg_class AS c
+    SELECT string_agg(c.oid::regclass::text, ' ') FROM pg_class AS c
     JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
     JOIN pg_namespace AS n ON n.oid = c.relnamespace
-    WHERE c.relkind = 'r' AND n.nspname NOT IN ('directory') AND NOT (c.relrowsecurity AND c.relforcerowsecurity)")
-if [ "$unprotected" != 0 ]; then
-    echo "$unprotected restored tables have lost their row security" >&2
+    WHERE c.relkind = 'r' AND n.nspname NOT IN ('directory', 'tenancy') AND NOT (c.relrowsecurity AND c.relforcerowsecurity)")
+if [ -n "$unprotected" ]; then
+    echo "these restored tables have lost their row security: $unprotected" >&2
+    exit 1
+fi
+open=$(psql -XAtq --dbname="$restored" -v ON_ERROR_STOP=1 -c "
+    SELECT string_agg(c.oid::regclass::text, ' ') FROM pg_class AS c
+    JOIN pg_namespace AS n ON n.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND n.nspname IN ('directory', 'tenancy')
+      AND has_table_privilege('ferrum_app', c.oid, 'SELECT, INSERT, UPDATE, DELETE')")
+if [ -n "$open" ]; then
+    echo "the shops' role can reach these restored tables: $open" >&2
     exit 1
 fi
 echo "Restored and checked in $(($(date +%s) - began)) seconds. Write the date and this time in your log."

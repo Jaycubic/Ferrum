@@ -586,7 +586,7 @@ impl Shop<'_> {
         tx.commit().await?;
         Ok(json!({
             "number": placed.number, "token": placed.token.as_str(),
-            "gateway_order_id": gateway, "amount": placed.total,
+            "payment_id": placed.payment, "gateway_order_id": gateway, "amount": placed.total,
         }))
     }
 

@@ -35,7 +35,7 @@ POST /v1/session/fresh -; GET /v1/orders orders:read; GET /v1/orders/counts orde
 POST /v1/orders/{id}/payment-received orders:write; POST /v1/orders/{id}/refunds orders:refund
 GET /shop/info; GET /shop/products; GET /shop/products/{slug}; GET /shop/cart; PUT /shop/cart/lines/{variant_id}; PUT /shop/cart/coupon
 POST /shop/checkout; GET /shop/orders/{number}; GET /shop/orders/{number}/invoice; GET /shop/orders/{number}/credit-notes; POST /shop/orders/{number}/cancel
-POST /shop/session; POST /shop/session/code; GET /shop/me customer; POST /shop/test-payments/{id}; POST /hooks/razorpay/{tenant_id}
+POST /shop/session; POST /shop/session/code; GET /shop/me customer; POST /shop/test-payments/{id}; POST /shop/payments/{id}/razorpay; POST /shop/session/host; POST /hooks/razorpay/{tenant_id}
 GET /trade/catalog member; POST /trade/quote member; POST /trade/orders member; GET /console/tenants operator; POST /console/session
 POST /v1/invites/{token}; POST /console/invites/{token}; POST /console/invites/{token}/confirm
 """
@@ -115,7 +115,7 @@ class Tenant:
             "scarce_variant": {**self.scarce["variants"][0]}, "coupon": {"code": "ONCE", "max_uses": 1},
             "organisation": {"id": str(uuid.uuid4()), "buyer": who[2], "approver": who[3]},
             "razorpay": {"webhook_secret": self.hook_secret, "pending_order": {
-                **{k: self.pending[k] for k in ("number", "token", "gateway_order_id")}, "amount": self.pending["total"]}}}
+                **{k: self.pending[k] for k in ("number", "token", "gateway_order_id")}, "payment_id": self.pending["id"], "amount": self.pending["total"]}}}
 
 
 class Shops:
@@ -635,6 +635,18 @@ class Handler(BaseHTTPRequestHandler):
         need(order, 404, "not_found")
         order["payment_state"] = "paid"
         return 200, order
+
+    def post_shop_payments_id_razorpay(self, one):
+        fields(self.json(), "gateway_payment_id", "signature")
+        order = next((o for o in self.t.orders.values() if o["id"] == one), None)
+        # The mock keeps no secret of the gateway's account, so no signature is right.
+        need(order and "claim" in self.weak, 400, "bad_signature")
+        order["payment_state"] = "paid"
+        return 200, {"payment_id": one, "state": "paid"}
+
+    def post_shop_session_host(self):
+        fields(self.json(), "token", "code")
+        raise Problem(401, "host_token")
 
     def post_hooks_razorpay_id(self, tenant_id):
         t = next((t for t in self.shops.tenants if t.id == tenant_id), None)

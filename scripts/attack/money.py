@@ -173,6 +173,24 @@ def greedy_refund(target):
     hold(refunded <= total, f"{refunded} was refunded of {total}")
 
 
+@attack("T1 T6", "/shop/payments")
+def made_up_claims(target):
+    """A browser that says it has paid, or comes from the host, is not believed without a signature"""
+    a = target.a
+    pending, secret = a.need("razorpay.pending_order"), a.need("razorpay.webhook_secret")
+    payment = "pay_" + uuid.uuid4().hex[:14]
+    right = f"{pending['gateway_order_id']}|{payment}".encode()
+    # The secret of the messages is not the secret of the shop's account.
+    for signature in ("", "x", "0" * 64, hashlib.sha256(right).hexdigest(), sign(right, ""), sign(right, secret)):
+        reply = a.call("POST", f"/shop/payments/{pending['payment_id']}/razorpay", idempotency=False,
+                       body={"gateway_payment_id": payment, "signature": signature})
+        hold(reply.refused, f"the signature `{signature[:12]}` was taken: {reply}")
+    hold(state_of(target) != "paid", "a made-up claim paid the order")
+    for token in ("", "x", "a.b.c", "0" * 64, a.need("api_key"), pending["token"]):
+        reply = a.call("POST", "/shop/session/host", body={"token": token, "code": None}, idempotency=False)
+        hold(reply.refused and not reply.cookie(), f"the token `{token[:6]}` signed somebody in: {reply}")
+
+
 @attack("T6", "/hooks/razorpay")
 def forged_payment(target):
     """A payment message counts only with the gateway's signature over exactly these bytes"""

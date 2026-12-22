@@ -35,7 +35,7 @@ The attack suite, the load tests and the end-to-end tests all read this. The com
         "webhook_secret": "...",
         // An order that waits for a payment. No call to Razorpay is made: the
         // gateway's order id is invented.
-        "pending_order": { "number": "...", "token": "...", "gateway_order_id": "order_...", "amount": { "amount": 129900, "currency": "INR" } }
+        "pending_order": { "number": "...", "token": "...", "payment_id": "...", "gateway_order_id": "order_...", "amount": { "amount": 129900, "currency": "INR" } }
       }
     }
   ]
