@@ -17,8 +17,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
     SELECT h.tenant_id
     FROM directory.payment_hook AS h
-    JOIN directory.tenant AS t ON t.id = h.tenant_id
-    WHERE h.tenant_id = wanted AND t.state = 'active'
+    WHERE h.tenant_id = wanted
 $$;
 
 -- For the tenant of the transaction only. There is no way to close it again,
@@ -83,6 +82,8 @@ CREATE TABLE payments.attempt (
     -- Refunds asked for and not refused; `refunded` is the part that is done.
     refund_total       bigint NOT NULL DEFAULT 0,
     refunded           bigint NOT NULL DEFAULT 0,
+    -- What the buyer's bank took back in lost disputes. It cannot be refunded again.
+    charged_back       bigint NOT NULL DEFAULT 0,
     created_at         timestamptz NOT NULL DEFAULT now(),
     settled_at         timestamptz,
     checks             integer NOT NULL DEFAULT 0,
@@ -94,7 +95,8 @@ CREATE TABLE payments.attempt (
     CONSTRAINT never_refund_more_than_paid CHECK (
         refunded >= 0 AND refunded <= refund_total AND refund_total <= amount
         AND (refund_total = 0 OR state = 'paid')
-    )
+    ),
+    CONSTRAINT never_charge_back_more_than_paid CHECK (charged_back BETWEEN 0 AND amount)
 );
 -- A buyer cannot be asked for the same money in two places at once.
 CREATE UNIQUE INDEX attempt_open ON payments.attempt (tenant_id, order_id)
@@ -123,6 +125,7 @@ CREATE TABLE payments.refund (
 );
 CREATE INDEX refund_due ON payments.refund (tenant_id, next_try_at)
     WHERE state IN ('queued', 'sent');
+CREATE INDEX refund_refused ON payments.refund (tenant_id, payment_id) WHERE state = 'failed';
 CREATE INDEX refund_payment ON payments.refund (tenant_id, payment_id, refund_id);
 
 -- News for the module that owns orders. A row is handled in the transaction that
@@ -303,7 +306,7 @@ GRANT UPDATE (paid_by) ON payments.bill TO ferrum_app, ferrum_worker;
 GRANT SELECT, INSERT ON payments.attempt, payments.refund, payments.outcome, payments.difference
     TO ferrum_app, ferrum_worker;
 GRANT UPDATE (state, gateway_order_id, gateway_payment_id, failure, refund_total, refunded,
-              settled_at, checks, next_check_at)
+              charged_back, settled_at, checks, next_check_at)
     ON payments.attempt TO ferrum_app, ferrum_worker;
 GRANT UPDATE (state, gateway_refund_id, failure, tries, refusals, next_try_at, ended_at)
     ON payments.refund TO ferrum_app, ferrum_worker;

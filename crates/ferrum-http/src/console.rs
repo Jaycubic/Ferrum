@@ -202,6 +202,11 @@ impl From<TenancyError> for Problem {
                 "takeout_open",
                 "There is an export that waits, is being made, or was not fetched yet.",
             ),
+            TenancyError::TooLate => Self::conflict(
+                "setup_over",
+                "This shop was made before, and can no longer be set up from here. \
+                 Invite its owner from the command line.",
+            ),
             TenancyError::KeyReused => Self::idempotency_mismatch(),
             // Only the command line can cause this.
             error @ TenancyError::OperatorExists => Self::internal(&error),

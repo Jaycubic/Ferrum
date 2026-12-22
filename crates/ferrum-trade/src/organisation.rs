@@ -252,6 +252,9 @@ pub async fn apply(
     let name = ferrum_identity::name(&form.name)?;
     let gstin = gstin(form.gstin.as_deref())?;
     let phone = Phone::parse(&form.phone)?;
+    if !customer::address_proven(tx, who).await? {
+        return Err(TradeError::AddressNotProven);
+    }
     let person = customer::get(tx, vault, who).await?;
     let currency = shop_currency(tx).await?;
     let tenant = tx.tenant();

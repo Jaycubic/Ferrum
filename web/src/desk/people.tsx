@@ -10,7 +10,7 @@ import { ORDER, REVIEW_REASON } from "../lib/states";
 import { Amount, Bones, Button, ButtonLink, Confirm, Empty, Failure, KeyValues, ListTable, Load, More, Note, SelectField, Tag, TextArea, TextField, ui, useToast } from "../ui/kit";
 import { Card, Page, work } from "../ui/work";
 import { useFilters } from "./filters";
-import { useStaff } from "./session";
+import { useFresh, useStaff } from "./session";
 import s from "./desk.module.css";
 
 export function Customers() {
@@ -23,8 +23,8 @@ export function Customers() {
   );
 }
 export function CustomerPage() {
-  const { id = "" } = useParams(), q = useGet(staff.customer(id)), { can } = useStaff(), [asking, setAsking] = useState(false), go = useNavigate(), say = useToast();
-  const orders = useList(q.data && can("orders:read") ? staff.orders({ q: q.data.email }) : null), erase = useSend(staff.eraseCustomer, { refresh: ["/v1/customers"], done: () => { say("Personal data erased."); void go("/customers"); } });
+  const { id = "" } = useParams(), q = useGet(staff.customer(id)), { can } = useStaff(), [asking, setAsking] = useState(false), go = useNavigate(), say = useToast(), fresh = useFresh();
+  const orders = useList(q.data && can("orders:read") ? staff.orders({ q: q.data.email }) : null), erase = useSend(staff.eraseCustomer, { again: fresh.again, refresh: ["/v1/customers"], done: () => { say("Personal data erased."); void go("/customers"); } });
   return (
     <Load of={q} gone={(e) => isStatus(e, 404) ? <Empty title="This customer does not exist" action={<ButtonLink to="/customers">Go to customers</ButtonLink>}>Their data may have been erased.</Empty> : undefined}>{(c) => (
       <Page title={c.name || c.email} back={["/customers", "Customers"]} lead={`Customer since ${date(c.created_at)}`} actions={can("customers:write") && <Button look="danger" onClick={() => setAsking(true)}>Erase personal data</Button>}>
@@ -32,7 +32,7 @@ export function CustomerPage() {
           <Card title="Orders">{can("orders:read") ? <ListTable list={orders} label="Orders of this customer" id={(o) => o.id} empty={<Empty title="No orders yet" />} columns={[{ head: "Order", cell: (o) => <Link to={`/orders/${o.id}`}>{o.number}</Link> }, { head: "Placed", cell: (o) => moment(o.placed_at) }, { head: "State", cell: (o) => <Tag tone={ORDER[o.state][0]}>{ORDER[o.state][1]}</Tag> }, { head: "Total", right: true, cell: (o) => <Amount of={o.total} /> }]} /> : <p className="soft">You need the permission to read orders.</p>}</Card>
           <Card title="Contact"><KeyValues rows={[["Email", <a key="e" href={`mailto:${c.email}`}>{c.email}</a>], ["Phone", c.phone], ["Orders", c.orders], ["Spent", <Amount key="s" of={c.spent} />], ["Offers by email", c.marketing_consent ? "Asked for them" : "Did not ask for them"], ["Trade account", c.organisation_id && can("trade:read") && <Link key="t" to={`/trade/${c.organisation_id}`}>Open</Link>]]} /></Card>
         </div>
-        <Confirm title={`Erase ${c.name || c.email}?`} open={asking} onClose={() => setAsking(false)} yes="Erase personal data" danger busy={erase.busy} error={erase.error} onYes={() => void erase.run(c.id)}><p>Name, email, phone and addresses are removed for good. Orders and invoices stay without them, because tax law asks for that.</p><Note tone="wait">This cannot be undone.</Note></Confirm>
+        <Confirm title={`Erase ${c.name || c.email}?`} open={asking} onClose={() => setAsking(false)} yes="Erase personal data" danger busy={erase.busy} error={erase.error} onYes={() => void erase.run(c.id)}><p>Name, email, phone and addresses are removed for good. Orders and invoices stay without them, because tax law asks for that.</p><Note tone="wait">This cannot be undone.</Note></Confirm>{fresh.dialog}
       </Page>
     )}</Load>
   );

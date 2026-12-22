@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use ferrum_db::TenantTx;
-use ferrum_kernel::LocationId;
+use ferrum_kernel::{LocationId, PlaceError, check_place};
 use uuid::Uuid;
 
 use crate::StockError;
@@ -34,12 +34,14 @@ impl Location {
         if !digits(&self.pincode, 6) || self.pincode.starts_with('0') {
             return Err(StockError::BadLocation("`pincode` must be six digits"));
         }
-        if !digits(&self.state_code, 2) {
-            return Err(StockError::BadLocation(
-                "`state_code` must be two digits, such as 27",
-            ));
-        }
-        Ok(())
+        check_place(&self.state_code, &self.pincode).map_err(|e| {
+            StockError::BadLocation(match e {
+                PlaceError::UnknownState => {
+                    "`state_code` must be a GST state code, such as 27 for Maharashtra"
+                }
+                PlaceError::OtherState => "`state_code` does not fit `pincode`",
+            })
+        })
     }
 }
 

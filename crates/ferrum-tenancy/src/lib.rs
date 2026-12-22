@@ -50,6 +50,10 @@ pub enum TenancyError {
     ExportOpen,
     #[error("this key was used for another request")]
     KeyReused,
+    /// The making of the shop was cut off, and too long ago to go on, or its owner has
+    /// it already.
+    #[error("the shop cannot be set up any more")]
+    TooLate,
     /// Only the operator with this account; the caller must not learn more.
     #[error("this operator has accepted already")]
     OperatorExists,

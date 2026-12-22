@@ -2,6 +2,7 @@
 //! Ways to reach a person, each in one form, so that the same address always has
 //! the same keyed hash. None of these types has `Debug`.
 
+use ferrum_kernel::{PlaceError, check_place};
 use ferrum_vault::{TenantVault, VaultError};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -131,6 +132,17 @@ impl Address {
         if !digits(&self.pincode, 6) || self.pincode.starts_with('0') {
             return Err(IdentityError::Invalid("`pincode` must be six digits"));
         }
+        check_place(&self.state_code, &self.pincode).map_err(|e| {
+            IdentityError::Invalid(match e {
+                PlaceError::UnknownState => {
+                    "`state_code` is not a GST state code. Choose the state of the address"
+                }
+                PlaceError::OtherState => {
+                    "`state_code` does not fit `pincode`. Choose the state that this pincode is \
+                     in, or correct the pincode"
+                }
+            })
+        })?;
         Ok(Self {
             name: name(&self.name)?,
             phone: Phone::parse(&self.phone)?.0,
@@ -185,6 +197,85 @@ mod tests {
         }
         for bad in ["", "12", "98000x00001", "9+800000001", &"1".repeat(16)] {
             assert!(Phone::parse(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    fn at(state: &str, pincode: &str) -> Result<Address, IdentityError> {
+        Address {
+            name: "Asha Example".into(),
+            phone: "9800000001".into(),
+            line1: "2 Sample Street".into(),
+            line2: None,
+            city: "Example".into(),
+            state_code: state.into(),
+            pincode: pincode.into(),
+        }
+        .checked()
+    }
+
+    #[test]
+    fn a_state_must_exist() {
+        for bad in ["00", "25", "28", "39", "96", "97", "99", "1", "KA", "290"] {
+            let Err(IdentityError::Invalid(text)) = at(bad, "560001") else {
+                panic!("{bad}");
+            };
+            assert!(text.starts_with("`state_code`"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_state_must_fit_the_pincode() {
+        // Capitals, places with a state of their own inside another, and prefixes
+        // that states share.
+        for (state, pincode) in [
+            ("07", "110001"),
+            ("27", "400001"),
+            ("29", "560001"),
+            ("36", "500034"),
+            ("37", "500034"),
+            ("30", "403001"),
+            ("27", "403001"),
+            ("26", "396210"),
+            ("24", "396001"),
+            ("26", "362520"),
+            ("34", "605001"),
+            ("33", "605001"),
+            ("34", "533464"),
+            ("34", "673310"),
+            ("32", "673310"),
+            ("31", "682555"),
+            ("35", "744101"),
+            ("11", "737101"),
+            ("38", "194101"),
+            ("01", "194101"),
+            ("05", "248001"),
+            ("09", "248001"),
+            ("04", "160017"),
+            ("03", "160055"),
+        ] {
+            assert!(at(state, pincode).is_ok(), "{state} {pincode}");
+        }
+        for (state, pincode) in [
+            ("29", "400001"),
+            ("27", "560001"),
+            ("06", "110001"),
+            ("07", "201301"),
+            ("30", "400001"),
+            ("36", "520001"),
+            ("19", "781001"),
+        ] {
+            let Err(IdentityError::Invalid(text)) = at(state, pincode) else {
+                panic!("{state} {pincode}");
+            };
+            assert!(text.contains("`state_code`") && text.contains("`pincode`"));
+        }
+    }
+
+    #[test]
+    fn a_pincode_that_the_list_does_not_know_is_accepted() {
+        // The army's post, and a prefix between two ranges.
+        for state in ["01", "13", "29"] {
+            assert!(at(state, "900056").is_ok() && at(state, "199001").is_ok());
         }
     }
 }

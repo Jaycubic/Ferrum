@@ -62,13 +62,16 @@ pub async fn bought(
 }
 
 /// Gives a customer the orders that were placed with their address before they signed
-/// in. Only a proven address may be passed: a session proves it, a form does not.
+/// in. While the address is only claimed, by a user of a host, it gives nothing.
 pub async fn adopt(
     tx: &mut TenantTx,
     vault: &Vault,
     customer: CustomerId,
     email: &Email,
 ) -> Result<u64, OrderError> {
+    if !ferrum_identity::customer::address_proven(tx, customer).await? {
+        return Ok(0);
+    }
     let index = email_index(&vault.tenant(tx.tenant()), email.as_str())?;
     let tenant = tx.tenant().0;
     let found = sqlx::query(

@@ -95,6 +95,10 @@ impl From<TradeError> for Problem {
                 "no_organisation",
                 "This account does not belong to a trade organisation.",
             ),
+            TradeError::AddressNotProven => Self::not_allowed(
+                "address_not_proven",
+                "Sign in with a code mailed to your address first, and then ask again.",
+            ),
             TradeError::NotActive => Self::not_allowed(
                 "organisation_not_active",
                 "The shop has not opened this trade account, or has suspended it.",

@@ -36,6 +36,7 @@ const DEFINER_FUNCTIONS: &[&str] = &[
     "directory.resolve_payment_hook(uuid)",
     "directory.resolve_staff_domain(text)",
     "directory.revoke_own_key(uuid)",
+    "directory.suspended_tenants()",
     "directory.unfinished_tenant(uuid)",
     "payments.post(text, uuid, uuid, text, text[], uuid[], bigint[])",
     "pricing.record_price()",

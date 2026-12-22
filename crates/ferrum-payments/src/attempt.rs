@@ -145,11 +145,22 @@ pub struct Payment {
     pub refunded: Money,
     /// Asked for, and not refused. At least `refunded`.
     pub refund_total: Money,
+    /// Taken back by the buyer's bank.
+    pub charged_back: Money,
     pub gateway_order_id: Option<String>,
     pub gateway_payment_id: Option<String>,
     pub failure: Option<String>,
     pub created_at: OffsetDateTime,
     pub settled_at: Option<OffsetDateTime>,
+}
+
+impl Payment {
+    /// What can still be refunded: neither asked for before nor taken by the bank.
+    pub fn left(&self) -> Result<Money, PaymentError> {
+        let gone = self.refund_total.checked_add(self.charged_back)?;
+        let left = self.amount.checked_sub(gone)?;
+        Ok(Money::new(left.minor().max(0), left.currency()))
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -162,6 +173,7 @@ struct Row {
     currency: String,
     refunded: i64,
     refund_total: i64,
+    charged_back: i64,
     gateway_order_id: Option<String>,
     gateway_payment_id: Option<String>,
     failure: Option<String>,
@@ -182,6 +194,7 @@ impl TryFrom<Row> for Payment {
             amount,
             refunded: Money::new(row.refunded, amount.currency()),
             refund_total: Money::new(row.refund_total, amount.currency()),
+            charged_back: Money::new(row.charged_back, amount.currency()),
             gateway_order_id: row.gateway_order_id,
             gateway_payment_id: row.gateway_payment_id,
             failure: row.failure,
@@ -235,7 +248,7 @@ pub async fn find(tx: &mut TenantTx, payment: Uuid) -> Result<Payment, PaymentEr
     let tenant = tx.tenant().0;
     let row: Option<Row> = sqlx::query_as(
         "SELECT payment_id, order_id, method, state, amount, currency, refunded, refund_total,
-                gateway_order_id, gateway_payment_id, failure, created_at, settled_at
+                charged_back, gateway_order_id, gateway_payment_id, failure, created_at, settled_at
          FROM payments.attempt WHERE tenant_id = $1 AND payment_id = $2",
     )
     .bind(tenant)
@@ -257,7 +270,7 @@ pub async fn list(
     let tenant = tx.tenant().0;
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT payment_id, order_id, method, state, amount, currency, refunded, refund_total,
-                gateway_order_id, gateway_payment_id, failure, created_at, settled_at
+                charged_back, gateway_order_id, gateway_payment_id, failure, created_at, settled_at
          FROM payments.attempt
          WHERE tenant_id = $1 AND ($2::uuid IS NULL OR order_id = $2)
            AND ($3::text IS NULL OR state = $3) AND ($4::uuid IS NULL OR payment_id < $4)

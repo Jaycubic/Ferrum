@@ -7,6 +7,7 @@ import { useGet, useList, useSend } from "../lib/api";
 import { date, moment } from "../lib/dates";
 import { format, percent } from "../lib/money";
 import { isStatus } from "../lib/problem";
+import { refundOnItsWay } from "../lib/refunds";
 import { BUYER, METHOD, PAYMENT } from "../lib/states";
 import { useNext } from "../store/pay";
 import { AddressText } from "../ui/address";
@@ -32,12 +33,14 @@ export function OrderPage() {
   const { id = "" } = useParams(), q = useGet(trade.order(id), { stale: 10_000 }), again = useRepeat(), { state, key } = useLocation() as { state: unknown; key: string }, open = useTrade().organisation.state === "active", { refetch } = q;
   // A payment ends on this same page, so the order is read again when its result arrives.
   useEffect(() => { if (state) void refetch(); }, [state, key, refetch]);
+  const back = q.data ? refundOnItsWay(q.data) !== null : false;
+  useGet(back ? trade.order(id) : null, { every: 5_000 });
   return (
     <Load of={q} gone={(e) => isStatus(e, 404) ? <Empty title="This order does not exist" action={<ButtonLink to="/orders">Go to past orders</ButtonLink>} /> : undefined}>{(o) => (
       <Page title={o.number} back={["/orders", "Past orders"]} lead={<><Tag tone={BUYER[o.state][0]}>{BUYER[o.state][1]}</Tag> {moment(o.placed_at)}</>} actions={open && <Button {...(o.state === "payment_pending" ? {} : { look: "primary" as const })} busy={again.busy} onClick={() => void again.run(o.id)}>Order again</Button>}>
         {state === "placed" && <Note tone="ok" live>{o.state === "awaiting_approval" ? "Sent for approval. You get an email when it is decided." : o.state === "payment_pending" ? "Order sent. We wait for the payment service to confirm your payment." : "Order sent. The shop is packing it."}</Note>}{state === "payment_failed" && <Note tone="bad">The payment did not go through. No money was taken. Your order is kept, so you can pay again.</Note>}{state === "no_gateway" && <Note tone="bad">The payment page could not open. Check your network, or switch off the blocker for this page. Then pay again.</Note>}{o.state === "payment_pending" && <Pay order={o} />}<Failure error={again.error} />
-        <div className={work.cols}><div className={`${ui.stack} ${ui.loose}`}><Lines of={o} />{o.shipments.length > 0 && <Card title="Parcels"><ul className={s.rows}>{o.shipments.map((p) => <li key={p.id}><div><b>{p.carrier}</b> <span className="num">{p.tracking}</span><br /><span className="small soft">Left {moment(p.dispatched_at)}</span></div>{p.delivered_at ? <Tag tone="ok">Delivered {date(p.delivered_at)}</Tag> : <Tag tone="go">On the way</Tag>}</li>)}</ul></Card>}</div>
-          <Card title="Details"><KeyValues rows={[["Total", <b key="t"><Amount of={o.total} /></b>], ["GST", <Amount key="g" of={o.tax} />], ["Payment", <Tag key="p" tone={PAYMENT[o.payment_state][0]}>{PAYMENT[o.payment_state][1]}</Tag>], ["Paid by", METHOD[o.payment_method]], ["Your PO", o.po_number]]} /><AddressText of={o.shipping} /></Card></div>{again.dialog}
+        <div className={work.cols}><div className={`${ui.stack} ${ui.loose}`}><Lines of={o} />{o.shipments.length > 0 && <Card title="Parcels"><ul className={s.rows}>{o.shipments.map((p) => <li key={p.id}><div><b>{p.carrier}</b> <span className="num">{p.tracking}</span><br /><span className="small soft">Left {moment(p.dispatched_at)}</span></div>{p.delivered_at ? <Tag tone="ok">Delivered {date(p.delivered_at)}</Tag> : <Tag tone="go">On the way</Tag>}</li>)}</ul></Card>}<Card title="What happened"><ol className={s.rows}>{[...o.events].reverse().map((e, i) => <li key={i}><span>{e.text}</span><time className="small soft" dateTime={e.at}>{moment(e.at)}</time></li>)}</ol></Card></div>
+          <Card title="Details"><KeyValues rows={[["Total", <b key="t"><Amount of={o.total} /></b>], ["GST", <Amount key="g" of={o.tax} />], ["Payment", <Tag key="p" tone={PAYMENT[o.payment_state][0]}>{PAYMENT[o.payment_state][1]}</Tag>], ["Refund", back ? "On its way" : o.refunded.amount > 0 ? <Amount key="r" of={o.refunded} /> : null], ["Paid by", METHOD[o.payment_method]], ["Your PO", o.po_number]]} /><AddressText of={o.shipping} /></Card></div>{again.dialog}
       </Page>
     )}</Load>
   );

@@ -41,11 +41,14 @@ const TEXT: Record<string, string> = {
   reference_used: "A payment with this reference is recorded already. Look for it under Payments before you record it again.",
   already_reversed: "This payment was taken back already. Reload the page to see it.",
   order_payment: "This money paid one order. Open that order and refund it instead.",
+  refund_too_large: "This is more than what is left to refund. A refund on its way counts too. Wait until it is done, then look at the order again.",
+  not_paid: "Nobody has paid this order yet, so there is no money to return. Record the payment first.",
   supplied_by_another: "Another supplier already sends one of these products. Take it off that supplier's list first.",
   rate_limited: "Too many tries. Wait a minute, then try again.",
 };
+const PLACE = "The state and the pincode do not belong together. Correct one of them.";
 export function explain(error: unknown): string {
-  if (error instanceof ProblemError) return TEXT[error.code] ?? error.problem.detail;
+  if (error instanceof ProblemError) return TEXT[error.code] ?? (error.status === 422 && error.problem.detail.includes("`state_code`") ? PLACE : error.problem.detail);
   if (error instanceof NetworkError) return "No connection. Check your network, then try again. It will not happen twice.";
   return "This page failed. Reload it, and contact support if it continues.";
 }

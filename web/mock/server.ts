@@ -9,6 +9,7 @@ import type {
 } from "../../clients/ts/src/contract.ts";
 import type { Plan, Tenant, TrailLine } from "../../clients/ts/src/operator.ts";
 import type { Takeout } from "../../clients/ts/src/staff.ts";
+import { stateFits } from "../src/lib/india.ts";
 import { derive } from "../src/lib/theme.ts";
 import { draw } from "./art.ts";
 import * as db from "./data.ts";
@@ -26,7 +27,7 @@ class Reply {
 }
 const routes: { method: string; path: RegExp; run: Handler; keyed: boolean }[] = [];
 function on(method: string, path: string, run: Handler, keyed = method !== "GET" && method !== "DELETE"): void {
-  routes.push({ method, path: new RegExp("^" + path.replace(/\./g, "\\.").replace(/:\w+/g, "([^/]+)") + "$"), run, keyed });
+  routes.push({ method, path: new RegExp("^" + path.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/:\w+/g, "([^/]+)") + "$"), run, keyed });
 }
 const now = () => new Date().toISOString();
 const inr = db.inr, paise = db.paise;
@@ -110,12 +111,13 @@ on("GET", "/shop/products", (c) => {
   return { ...page(c, hits.map(card), 24), total: hits.length, facets };
 });
 const bySlug = (slug: string) => active().find((i) => i.product.slug === slug) ?? fail(404, "not_found", "This product is not sold here.");
-on("GET", "/shop/products/:slug", (c) => {
-  const item = bySlug(c.p[0] ?? ""), { state: _state, ...product } = item.product;
+export const shopProduct = (slug: string): ShopProduct => {
+  const item = bySlug(slug), { state: _state, ...product } = item.product;
   const answer: ShopProduct = { ...product, rating: item.rating, variants: product.variants.map((v) => { const p = item.prices[v.id], base = p?.tiers[0]?.unit ?? inr(0); return { ...v, price: priceNow(item, base), lowest_30_days: p?.low30 ?? null, tiers: (p?.tiers ?? []).map((t) => ({ ...t, unit: priceNow(item, t.unit) })), stock: { available: p?.stock ?? 0, counted_at: new Date(Date.now() - 125_000).toISOString() } }; }),
     related: active().filter((i) => i !== item && i.product.category_ids.some((id) => product.category_ids.includes(id))).concat(active().filter((i) => i.product.slug === "seasoning-oil" && i !== item)).slice(0, 4).map(card) };
   return answer;
-});
+};
+on("GET", "/shop/products/:slug", (c) => shopProduct(c.p[0] ?? ""));
 on("GET", "/shop/products/:slug/reviews", (c) => page(c, db.reviews.filter((r) => r.slug === c.p[0] && r.state === "published").map(({ slug: _s, state: _t, product_id: _p, reason: _r, ...r }) => r), 4));
 on("POST", "/shop/products/:slug/reviews", (c) => {
   const who = me(c), item = bySlug(c.p[0] ?? "");
@@ -176,10 +178,13 @@ function nextStep(o: Order, token: string) {
   return { type: "done" };
 }
 const issue = (o: Order) => { const token = randomBytes(18).toString("base64url"); tokens.set(o.number, token); return token; };
+/** As the server: the state decides the tax, so it must be one that the pincode can be in. */
+const placed = (a: Pick<Address, "state_code" | "pincode"> | null) => { if (a && !stateFits(a.state_code, a.pincode)) fail(422, "invalid_body", "`state_code` does not fit `pincode`. Choose the state that this pincode is in, or correct the pincode"); };
 on("POST", "/shop/checkout", (c) => {
   const again = checkoutAgain(c); if (again) return again;
   const b = c.body as unknown as CheckoutRequest, bag = basket(c), cart = cartOf(c);
   if (!bag.lines.size || !cart.quote) fail(409, "cart_empty", "Your cart is empty.");
+  placed(b.shipping); placed(b.billing);
   // Two names cause trouble on purpose, once for each cart.
   if (b.shipping.name === "Price Rise" && !bag.surprised) { bag.surprised = true; const x = find([...bag.lines.keys()][0] ?? ""); const t = x?.price.tiers[0]; if (t) t.unit = paise(t.unit.amount + 5000); }
   if (b.shipping.name === "Sold Out" && !bag.surprised) { bag.surprised = true; const id = [...bag.lines.keys()][0] ?? "", x = find(id); if (x) { const n = x.price.stock; x.price.stock = 0; setTimeout(() => { x.price.stock = n; }, 8000).unref(); } fail(409, "out_of_stock", `${x?.item.product.title ?? "A product"} has just sold out. Nothing was charged.`); }
@@ -204,11 +209,11 @@ function orderFor(c: Ctx): Order {
   return o;
 }
 on("GET", "/shop/orders/:number", orderFor);
-on("POST", "/shop/orders/:number/cancel", (c) => cancel(orderFor(c), "Cancelled by the buyer", "Shopper"));
+on("POST", "/shop/orders/:number/cancel", (c) => cancel(orderFor(c), null, "You"));
 on("POST", "/shop/orders/:number/returns", (c) => {
   const o = orderFor(c); if (!o.lines.some((l) => l.dispatched > l.returned)) fail(409, "not_dispatched", "Nothing in this order can be returned yet.");
   const r: Return = { id: randomUUID(), state: "requested", reason: text(c.body["reason"], 1000), lines: c.body["lines"] as Return["lines"], refund: null, created_at: now() };
-  o.returns.push(r); o.events.push({ at: now(), text: "Return requested", actor: "Shopper" }); return new Reply(201, r);
+  o.returns.push(r); o.events.push({ at: now(), text: "Return asked for", actor: "Shopper" }); return new Reply(201, r);
 });
 on("GET", "/shop/orders/:number/invoice", (c) => invoice(orderFor(c)));
 on("GET", "/shop/orders/:number/credit-notes", (c) => creditNotes(orderFor(c)));
@@ -218,11 +223,22 @@ on("POST", "/shop/test-payments/:id", (c) => {
   return { payment_id: c.p[0], state: o.payment_state };
 }, false);
 on("POST", "/shop/payments/:id/razorpay", (c) => { const o = payments.get(c.p[0] ?? "") ?? fail(404, "not_found", "This payment has ended."); if (!text(c.body["signature"])) fail(422, "invalid_body", "The signature is missing."); o.payment_state = "paid"; if (o.state === "payment_pending") o.state = "paid"; return { payment_id: c.p[0], state: "paid" }; }, false);
-function cancel(o: Order, why: string, actor: string): Order {
+/** What was asked back for each order. Like the server's worker, the mock sends it a little later. */
+const asked = new Map<string, number>(), leftOf = (o: Order) => o.total.amount - Math.max(o.refunded.amount, asked.get(o.id) ?? 0);
+function giveBack(o: Order, amount: number) {
+  if (amount > leftOf(o)) fail(409, "refund_too_large", `only ${leftOf(o)} minor units are left to refund`);
+  asked.set(o.id, Math.max(o.refunded.amount, asked.get(o.id) ?? 0) + amount);
+  const done = () => {
+    o.refunded = paise(o.refunded.amount + amount); const all = o.refunded.amount === o.total.amount;
+    o.payment_state = all ? "refunded" : "partly_refunded"; if (all && o.state !== "cancelled") o.state = "refunded";
+    o.events.push({ at: now(), text: "Refund done", actor: "system" });
+  };
+  if (o.payment_method === "cod" || o.payment_method === "credit") done(); else setTimeout(done, 2500).unref();
+}
+function cancel(o: Order, reason: string | null, actor: string): Order {
   if (o.lines.some((l) => l.dispatched) || ["cancelled", "completed", "refunded"].includes(o.state)) fail(409, "too_late", "This order has been dispatched, so it cannot be cancelled. You can return it instead.");
-  if (o.payment_state === "paid") { o.refunded = o.total; o.payment_state = "refunded"; }
-  o.state = "cancelled"; for (const l of o.lines) { const x = find(l.variant_id); if (x) x.price.stock += l.quantity; }
-  o.events.push({ at: now(), text: why, actor }); return o;
+  o.state = "cancelled"; if (o.payment_state === "paid") giveBack(o, leftOf(o)); else o.payment_state = "none"; for (const l of o.lines) { const x = find(l.variant_id); if (x) x.price.stock += l.quantity; }
+  o.events.push({ at: now(), text: reason ? `Order cancelled: ${reason}` : "Order cancelled", actor }); return o;
 }
 function invoice(o: Order): Invoice {
   if (["payment_pending", "awaiting_approval", "expired"].includes(o.state)) fail(409, "no_invoice", "The order is not paid yet.");
@@ -263,7 +279,7 @@ on("PUT", "/shop/me", (c) => { const p = customer(me(c).email); p.name = text(c.
 on("GET", "/shop/me/orders", (c) => { const e = me(c).email; return page(c, db.orders.filter((o) => o.email === e), 10); });
 const addresses = (c: Ctx) => { const e = me(c).email; let list = book.get(e); if (!list) { list = [{ id: randomUUID(), ...db.addressOf(0) }]; book.set(e, list); } return list; };
 on("GET", "/shop/me/addresses", addresses);
-on("PUT", "/shop/me/addresses/:id", (c) => { const list = addresses(c), next = { ...(c.body as unknown as Address), id: c.p[0] ?? "" }, i = list.findIndex((a) => a.id === next.id); if (i < 0) list.push(next); else list[i] = next; return next; });
+on("PUT", "/shop/me/addresses/:id", (c) => { placed(c.body as unknown as Address); const list = addresses(c), next = { ...(c.body as unknown as Address), id: c.p[0] ?? "" }, i = list.findIndex((a) => a.id === next.id); if (i < 0) list.push(next); else list[i] = next; return next; });
 on("DELETE", "/shop/me/addresses/:id", (c) => { const list = addresses(c), i = list.findIndex((a) => a.id === c.p[0]); if (i >= 0) list.splice(i, 1); return new Reply(204); });
 on("GET", "/shop/me/export", (c) => { const who = me(c); return { me: who, addresses: addresses(c), orders: db.orders.filter((o) => o.email === who.email) }; });
 on("DELETE", "/shop/me", (c) => { me(c); sessions.delete(c.sid); return new Reply(204); });
@@ -332,8 +348,8 @@ v1("POST", "/imports/products", "catalog:write", (c) => { const rows = c.raw.toS
 
 // ---- desk: stock and prices
 v1("GET", "/locations", "stock:read", () => db.locations);
-v1("POST", "/locations", "stock:write", (c) => { const x = { ...(c.body as unknown as Location), id: randomUUID() }; db.locations.push(x); return new Reply(201, x); });
-v1("PUT", "/locations/:id", "stock:write", (c) => Object.assign(db.locations.find((x) => x.id === c.p[0]) ?? fail(404, "not_found", "No such place."), c.body));
+v1("POST", "/locations", "stock:write", (c) => { placed(c.body as unknown as Location); const x = { ...(c.body as unknown as Location), id: randomUUID() }; db.locations.push(x); return new Reply(201, x); });
+v1("PUT", "/locations/:id", "stock:write", (c) => { placed(c.body as unknown as Location); return Object.assign(db.locations.find((x) => x.id === c.p[0]) ?? fail(404, "not_found", "No such place."), c.body); });
 v1("GET", "/stock", "stock:read", (c) => page(c, variants().flatMap(({ item, v, price }, n) => db.locations.slice(0, 1 + (n % 2)).map((l, i, all) => ({ variant_id: v.id, sku: v.sku, title: `${item.product.title}, ${v.title}`, location_id: l.id, location: l.name, available: all.length === 1 ? price.stock : i ? Math.floor(price.stock / 3) : price.stock - Math.floor(price.stock / 3), held: n % 7 === 0 ? 2 : 0, sold: 20 + ((n * 37) % 240) }))).filter((r) => has(`${r.sku} ${r.title}`, c.q.get("q")) && (c.q.get("low") !== "true" || r.available < 8)), 25));
 v1("POST", "/stock/receipts", "stock:write", (c) => { const x = find(text(c.body["variant_id"])) ?? fail(404, "not_found", "No such product."), n = Number(c.body["quantity"]); if (!Number.isInteger(n) || n < 1) fail(422, "invalid_body", "Type a whole number above 0."); x.price.stock += n; return new Reply(201, { variant_id: x.v.id, location_id: c.body["location_id"], received: x.price.stock + 60, available: x.price.stock, held: 0, sold: 60 }); });
 v1("GET", "/price-lists", "prices:read", () => db.priceLists);
@@ -349,18 +365,35 @@ v1("PUT", "/promotions/:id", "prices:write", (c) => Object.assign(db.promotions.
 v1("POST", "/quotes", "prices:read", (c) => quote(c.body as unknown as QuoteRequest), false);
 
 // ---- desk: orders
-v1("GET", "/orders", "orders:read", (c) => { const s = c.q.get("state"), from = c.q.get("from"), to = c.q.get("to"); return page(c, db.orders.filter((o) => (!s || o.state === s) && has(`${o.number} ${o.email} ${o.shipping.name} ${o.organisation?.name ?? ""} ${o.po_number ?? ""}`, c.q.get("q")) && (!from || db.dayOf(o.placed_at) >= from) && (!to || db.dayOf(o.placed_at) <= to)), 20); });
+/** `from` and `to` are moments, not days, and `q` is the start of a number or a whole email. */
+v1("GET", "/orders", "orders:read", (c) => {
+  const s = c.q.get("state"), q = (c.q.get("q") ?? "").trim().toLowerCase(), time = (name: string) => { const v = c.q.get(name); if (!v) return null; if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.test(v)) fail(400, "invalid_query", `\`${name}\` is not a time.`); return Date.parse(v); }, from = time("from"), to = time("to");
+  return page(c, db.orders.filter((o) => (!s || o.state === s) && (!q || o.number.toLowerCase().startsWith(q) || o.email.toLowerCase() === q) && (from === null || Date.parse(o.placed_at) >= from) && (to === null || Date.parse(o.placed_at) < to)), 20);
+});
 const orderOf = (c: Ctx) => db.orders.find((o) => o.id === c.p[0]) ?? fail(404, "not_found", "This order does not exist.");
 v1("GET", "/orders/counts", "orders:read", () => { const n: Record<string, number> = { awaiting_approval: 0, payment_pending: 0, paid: 0, fulfilling: 0, completed: 0, expired: 0, cancelled: 0, refunded: 0 }; for (const o of db.orders) n[o.state] = (n[o.state] ?? 0) + 1; return n; });
 v1("POST", "/orders/:id/notes", "orders:write", (c) => { const o = orderOf(c); o.events.push({ at: now(), text: `Note: ${text(c.body["text"], 1000)}`, actor: staffOf(c).name }); return new Reply(201, o); });
-v1("POST", "/orders/:id/returns", "orders:write", (c) => { const o = orderOf(c), lines = c.body["lines"] as Return["lines"]; for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (!x || x.returned + l.quantity > x.dispatched) fail(422, "invalid_body", "That is more than was sent."); } for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (x) x.returned += l.quantity; } o.returns.push({ id: randomUUID(), state: "received", reason: text(c.body["reason"], 1000), lines, refund: null, created_at: now() }); o.events.push({ at: now(), text: "Return received", actor: staffOf(c).name }); return new Reply(201, o); });
+v1("POST", "/orders/:id/returns", "orders:write", (c) => {
+  const o = orderOf(c), lines = c.body["lines"] as Return["lines"];
+  for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id), open = o.returns.filter((r) => r.state === "requested" || r.state === "approved").flatMap((r) => r.lines).filter((y) => y.variant_id === l.variant_id).reduce((n, y) => n + y.quantity, 0); if (!x || l.quantity > x.dispatched - x.returned - open) fail(409, "too_many_units", "No more of this product can be sent or returned."); }
+  o.returns.push({ id: randomUUID(), state: "requested", reason: text(c.body["reason"], 1000), lines, refund: null, created_at: now() }); o.events.push({ at: now(), text: "Return asked for", actor: staffOf(c).name }); return new Reply(201, o);
+});
 v1("GET", "/orders/:id", "orders:read", orderOf);
 v1("GET", "/orders/:id/credit-notes", "orders:read", (c) => creditNotes(orderOf(c)));
 v1("POST", "/orders/:id/shipments", "orders:write", (c) => { const o = orderOf(c), lines = c.body["lines"] as { variant_id: string; quantity: number }[]; if (!["paid", "fulfilling"].includes(o.state)) fail(409, "wrong_state", "This order is not ready to dispatch."); for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (!x || x.dispatched + l.quantity > x.quantity) fail(422, "invalid_body", "That is more than the order has left to send."); } for (const l of lines) { const x = o.lines.find((y) => y.variant_id === l.variant_id); if (x) x.dispatched += l.quantity; } o.shipments.push({ id: randomUUID(), carrier: text(c.body["carrier"]), tracking: text(c.body["tracking"]) || null, lines, dispatched_at: now(), delivered_at: null }); o.state = "fulfilling"; o.events.push({ at: now(), text: `Dispatched with ${text(c.body["carrier"])}`, actor: staffOf(c).name }); return new Reply(201, o); });
 v1("POST", "/orders/:id/deliver", "orders:write", (c) => { const o = orderOf(c), s = o.shipments.find((x) => x.id === c.body["shipment_id"]) ?? fail(404, "not_found", "No such parcel."); s.delivered_at = now(); if (o.lines.every((l) => l.dispatched === l.quantity) && o.shipments.every((x) => x.delivered_at)) o.state = "completed"; o.events.push({ at: now(), text: "Delivered", actor: staffOf(c).name }); return o; });
-v1("POST", "/orders/:id/cancel", "orders:write", (c) => cancel(orderOf(c), `Cancelled: ${text(c.body["reason"])}`, staffOf(c).name));
-v1("POST", "/orders/:id/refunds", "orders:refund", (c) => { fresh(c); const o = orderOf(c), amount = (c.body["amount"] as Money).amount; if (amount < 1 || amount > o.total.amount - o.refunded.amount) fail(422, "invalid_body", "The refund is more than what is left to refund."); o.refunded = paise(o.refunded.amount + amount); const all = o.refunded.amount === o.total.amount; o.payment_state = all ? "refunded" : "partly_refunded"; if (all) o.state = "refunded"; o.events.push({ at: now(), text: `Refunded ₹${amount / 100}: ${text(c.body["reason"])}`, actor: staffOf(c).name }); return new Reply(201, o); });
+v1("POST", "/orders/:id/cancel", "orders:write", (c) => cancel(orderOf(c), text(c.body["reason"]), staffOf(c).name));
+v1("POST", "/orders/:id/refunds", "orders:refund", (c) => {
+  fresh(c); const o = orderOf(c), amount = (c.body["amount"] as Money).amount;
+  if (o.state === "cancelled") fail(409, "order_state", "This cannot be done: there is nothing to refund.");
+  if (o.payment_state !== "paid" && o.payment_state !== "partly_refunded") fail(409, "not_paid", "the order is not paid yet");
+  if (amount < 1) fail(422, "invalid_body", "The body does not fit this request: `amount` must be more than zero.");
+  if (c.body["restock"] && amount !== leftOf(o)) fail(422, "invalid_body", "The body does not fit this request: `restock` goes only with a refund of everything that is left.");
+  if (c.body["restock"]) for (const l of o.lines) { const x = find(l.variant_id); if (x) x.price.stock += l.quantity; }
+  o.events.push({ at: now(), text: `Refund on its way: ${text(c.body["reason"])}`, actor: staffOf(c).name }); giveBack(o, amount); return new Reply(201, o);
+});
 v1("POST", "/orders/:id/payment-received", "orders:write", (c) => {
+  fresh(c);
   const o = orderOf(c), account = o.payment_method === "credit" ? o.organisation : null, given = c.body["reference"];
   if (o.payment_method !== "cod" && o.payment_method !== "credit") fail(409, "order_state", "This cannot be done: only the gateway can say that this order is paid.");
   if (!account && given != null) fail(422, "invalid_body", "The body does not fit this request: `reference` is only for an order that an organisation bought on account.");
@@ -376,19 +409,37 @@ v1("POST", "/orders/:id/payment-received", "orders:write", (c) => {
 });
 v1("GET", "/orders/:id/invoice", "orders:read", (c) => invoice(orderOf(c)));
 v1("GET", "/returns", "orders:read", (c) => page(c, db.orders.flatMap((o) => o.returns.map((r) => ({ ...r, order_id: o.id, order_number: o.number }))).filter((r) => !c.q.get("state") || r.state === c.q.get("state"))));
-v1("PUT", "/returns/:id", "orders:write", (c) => { for (const o of db.orders) { const r = o.returns.find((x) => x.id === c.p[0]); if (r) { if (c.body["refund"]) { staffOf(c, "orders:refund"); fresh(c); } if (c.body["restock"]) for (const l of r.lines) { const x = find(l.variant_id); if (x) x.price.stock += l.quantity; } r.state = c.body["state"] as Return["state"]; if (c.body["refund"]) { r.refund = c.body["refund"] as Money; o.refunded = paise(o.refunded.amount + r.refund.amount); } o.events.push({ at: now(), text: `Return ${r.state}`, actor: staffOf(c).name }); return r; } } return fail(404, "not_found", "No such return."); });
+/** The server's steps: only one follows another, and each takes only its own fields. */
+const BEFORE: Partial<Record<Return["state"], Return["state"]>> = { approved: "requested", rejected: "requested", received: "approved", refunded: "received" };
+v1("PUT", "/returns/:id", "orders:write", (c) => {
+  const o = db.orders.find((x) => x.returns.some((y) => y.id === c.p[0])) ?? fail(404, "not_found", "No such return."), r = o.returns.find((x) => x.id === c.p[0]) ?? fail(404, "not_found", "No such return.");
+  const to = c.body["state"] as Return["state"], money = c.body["refund"] as Money | undefined, restock = c.body["restock"];
+  if (!BEFORE[to] || (money && to !== "refunded") || (restock != null && to !== "received")) fail(422, "invalid_body", "The body does not fit this request: `refund` goes only with `refunded` and `restock` only with `received`.");
+  if (to === "refunded") { staffOf(c, "orders:refund"); fresh(c); }
+  if (r.state !== BEFORE[to]) fail(409, "order_state", "This cannot be done: the return is not in the state that comes before this one.");
+  const say = (what: string) => o.events.push({ at: now(), text: what, actor: staffOf(c).name });
+  if (to === "refunded") {
+    if (o.payment_state === "pending") { if (money || o.lines.some((l) => l.returned < l.quantity)) fail(409, "not_paid", "the order is not paid yet"); o.state = "cancelled"; o.payment_state = "none"; say("Return closed"); }
+    else { const amount = money ?? fail(422, "invalid_body", "The body does not fit this request: say how much to refund in `refund`."); if (amount.amount > leftOf(o)) fail(409, "refund_too_large", `only ${leftOf(o)} minor units are left to refund`); say("Return closed"); r.refund = amount; giveBack(o, amount.amount); }
+  } else if (to === "received") {
+    for (const l of r.lines) { const line = o.lines.find((y) => y.variant_id === l.variant_id), x = find(l.variant_id); if (line) line.returned += l.quantity; if (x && restock !== false) x.price.stock += l.quantity; }
+    say(restock === false ? "Return arrived, not fit for sale" : "Return arrived");
+  } else say(to === "approved" ? "Return approved" : "Return refused");
+  r.state = to; return r;
+});
 
 // ---- desk: people
 v1("GET", "/customers", "customers:read", (c) => page(c, db.customers.filter((x) => has(`${x.name} ${x.email} ${x.phone ?? ""}`, c.q.get("q")))));
 v1("GET", "/customers/:id", "customers:read", (c) => db.customers.find((x) => x.id === c.p[0]) ?? fail(404, "not_found", "No such customer."));
-v1("DELETE", "/customers/:id", "customers:write", (c) => { const i = db.customers.findIndex((x) => x.id === c.p[0]); if (i >= 0) db.customers.splice(i, 1); return new Reply(204); });
+v1("DELETE", "/customers/:id", "customers:write", (c) => { fresh(c); const i = db.customers.findIndex((x) => x.id === c.p[0]); if (i >= 0) db.customers.splice(i, 1); return new Reply(204); });
 v1("GET", "/reviews", "orders:read", (c) => page(c, db.reviews.filter((r) => !c.q.get("state") || r.state === c.q.get("state")).map(({ slug: _s, ...r }) => r), 20));
 v1("PUT", "/reviews/:id", "orders:write", (c) => { const r = db.reviews.find((x) => x.id === c.p[0]) ?? fail(404, "not_found", "No such review."); return Object.assign(r, c.body); });
 v1("GET", "/organisations", "trade:read", (c) => page(c, db.organisations.filter((o) => !c.q.get("state") || o.state === c.q.get("state"))));
 const orgOf = (c: Ctx) => db.organisations.find((o) => o.id === c.p[0]) ?? fail(404, "not_found", "No such organisation.");
 v1("GET", "/organisations/:id", "trade:read", orgOf);
-v1("POST", "/organisations", "trade:write", (c) => { const o = { phone: null, ...(c.body as unknown as Organisation), id: randomUUID(), credit_used: inr(0) }; db.organisations.unshift(o); return new Reply(201, o); });
+v1("POST", "/organisations", "trade:write", (c) => { fresh(c); const o: Organisation = { ...(c.body as unknown as Organisation), id: randomUUID(), credit_used: inr(0) }; db.organisations.unshift(o); return new Reply(201, o); });
 v1("PUT", "/organisations/:id", "trade:write", (c) => {
+  fresh(c);
   const o = orgOf(c); if (c.body["state"] === "pending" && o.state !== "pending") fail(422, "invalid_body", "The body does not fit this request: `state` must be active or suspended: the application was already decided.");
   return Object.assign(o, c.body, { phone: text(c.body["phone"]) || o.phone });
 });
@@ -417,7 +468,7 @@ function transfer(c: Ctx, org: string, amount: Money, order_id: string | null): 
   list.unshift({ id: randomUUID(), amount, reference, order_id, recorded_by: `staff:${staffOf(c).id}`, created_at: now(), reversed: null });
 }
 v1("GET", "/organisations/:id/payments", "trade:read", (c) => page(c, db.transfers[orgOf(c).id] ?? []));
-v1("POST", "/organisations/:id/payments", "trade:write", (c) => { const o = orgOf(c), amount = c.body["amount"] as Money; if (!(amount.amount > 0)) fail(422, "invalid_body", "The body does not fit this request: `amount` must be above 0."); transfer(c, o.id, amount, null); o.credit_used = paise(o.credit_used.amount - amount.amount); return new Reply(201, o); });
+v1("POST", "/organisations/:id/payments", "trade:write", (c) => { fresh(c); const o = orgOf(c), amount = c.body["amount"] as Money; if (!(amount.amount > 0)) fail(422, "invalid_body", "The body does not fit this request: `amount` must be above 0."); transfer(c, o.id, amount, null); o.credit_used = paise(o.credit_used.amount - amount.amount); return new Reply(201, o); });
 v1("POST", "/organisations/:id/payments/:payment/reverse", "trade:write", (c) => {
   fresh(c); const o = orgOf(c), p = db.transfers[o.id]?.find((x) => x.id === c.p[1]) ?? fail(404, "not_found", "No such payment."), reason = text(c.body["reason"], 1000).trim();
   if (!reason) fail(422, "invalid_body", "The body does not fit this request: `reason` must have 1 to 1,000 characters.");
@@ -461,7 +512,7 @@ v1("GET", "/reports/compliance", "reports:read", () => [
 ]);
 on("GET", "/v1/exports/:name", (c) => { staffOf(c, "reports:export"); if (c.p[0] === "customers.csv") staffOf(c, "customers:read"); fresh(c); if (c.p[0] !== "products.csv") days(c); return new Reply(200, "number,placed_at,total\n" + db.orders.map((o) => `${o.number},${o.placed_at},${o.total.amount / 100}`).join("\n"), "text/csv"); });
 v1("GET", "/settings/shop", "settings:read", () => { const { logo, home, ...rest } = db.shop; return { ...rest, logo_id: logo?.id ?? null, home: home.map((h) => h.type === "hero" ? { type: h.type, title: h.title, text: h.text, link: h.link, link_label: h.link_label, media_id: h.media?.id ?? null } : h) }; });
-v1("PUT", "/settings/shop", "settings:write", (c) => { unclaimed(c.body); const { home, logo_id: _logo, ...rest } = c.body as { home: Record<string, unknown>[]; logo_id: string | null }; const pics = db.items.flatMap((i) => i.product.media); Object.assign(db.shop, rest, { home: home.map(({ media_id, ...h }) => h["type"] === "hero" ? { ...h, media: pics.find((m) => m.id === media_id) ?? null } : h) }); return c.body; });
+v1("PUT", "/settings/shop", "settings:write", (c) => { fresh(c); const legal = c.body["legal"] as typeof db.legal; for (const k of ["business_name", "address", "support_email", "support_phone", "grievance_officer"] as const) if (!legal[k].trim() || legal[k] !== legal[k].trim()) fail(422, "invalid_body", `The body does not fit this request: \`legal.${k}\` must not be empty or have spaces around it.`); unclaimed(c.body); const { home, logo_id: _logo, ...rest } = c.body as { home: Record<string, unknown>[]; logo_id: string | null }; const pics = db.items.flatMap((i) => i.product.media); Object.assign(db.shop, rest, { home: home.map(({ media_id, ...h }) => h["type"] === "hero" ? { ...h, media: pics.find((m) => m.id === media_id) ?? null } : h) }); return c.body; });
 /** A few of the server's words are enough to show the screen. */
 function unclaimed(body: Record<string, unknown>): void {
   const look = (field: string, value: unknown) => { const words = /(\d+ ?% off|sale ends|only \d+ left|same day delivery|limited stock)/i.exec(JSON.stringify(value ?? ""))?.[1]; if (words) fail(422, "claim_without_evidence", `\`${field}\` says "${words.toLowerCase()}". Ferrum shows such claims itself, with the evidence: discounts from the price history, low stock from a live count, and delivery dates from your delivery rules`); };
@@ -477,8 +528,8 @@ const delivered = (w: Webhook) => { let list = sent.get(w.id); if (!list) { list
 v1("GET", "/webhooks/:id/deliveries", "webhooks:manage", (c) => page(c, delivered(hookOf(c))));
 v1("POST", "/webhooks/:id/test", "webhooks:manage", (c) => { const w = hookOf(c), d: WebhookDelivery = { id: randomUUID(), kind: "test", state: "queued", tries: 0, last_status: null, last_error: null, created_at: now(), next_try_at: now() }; delivered(w).unshift(d); setTimeout(() => { Object.assign(d, { state: "done", tries: 1, last_status: 200, next_try_at: null }); w.last_status = 200; w.failures = 0; }, 1500).unref(); return { delivery_id: d.id }; }, false);
 v1("GET", "/extensions", "extensions:manage", () => db.extensions);
-v1("POST", "/extensions", "extensions:manage", (c) => { const e = { id: randomUUID(), name: c.q.get("name") ?? "", hook: c.q.get("hook") as "discount", active: false, on_error: c.q.get("hook") === "validate" ? (c.q.get("on_error") ?? "refuse") as "refuse" : "allow" as const, size_bytes: c.raw.length, updated_at: now(), last_error: null }; db.extensions.push(e); return new Reply(201, e); });
-v1("PUT", "/extensions/:id", "extensions:manage", (c) => Object.assign(db.extensions.find((e) => e.id === c.p[0]) ?? fail(404, "not_found", "No such extension."), c.body));
+v1("POST", "/extensions", "extensions:manage", (c) => { fresh(c); const e = { id: randomUUID(), name: c.q.get("name") ?? "", hook: c.q.get("hook") as "discount", active: false, on_error: c.q.get("hook") === "validate" ? (c.q.get("on_error") ?? "refuse") as "refuse" : "allow" as const, size_bytes: c.raw.length, updated_at: now(), last_error: null }; db.extensions.push(e); return new Reply(201, e); });
+v1("PUT", "/extensions/:id", "extensions:manage", (c) => { fresh(c); return Object.assign(db.extensions.find((e) => e.id === c.p[0]) ?? fail(404, "not_found", "No such extension."), c.body); });
 v1("DELETE", "/extensions/:id", "extensions:manage", (c) => { const i = db.extensions.findIndex((e) => e.id === c.p[0]); if (i >= 0) db.extensions.splice(i, 1); return new Reply(204); });
 v1("POST", "/extensions/:id/try", "extensions:manage", (c) => { if (!(c.body["lines"] as { unit?: Money }[]).every((l) => l.unit)) fail(422, "invalid_body", "Each line needs `unit`."); return { output: { discounts: [{ label: "Three or more", percent_bp: 500 }] }, fuel_used: 18_204, error: null }; }, false);
 let origins = ["https://recipes.example.test", "http://localhost:7413"];
@@ -497,7 +548,7 @@ v1("GET", "/payments", "orders:read", (c) => page(c, []));
 v1("GET", "/payments/differences", "orders:read", () => [{ payment_id: db.uid("payment-1"), kind: "refunded_elsewhere", seen: 45_000, times: 3, last_at: db.ago(1) }]);
 v1("GET", "/tax-classes", "prices:read", () => [["gst_0", "No GST"], ["gst_3", "GST 3%"], ["gst_5", "GST 5%"], ["gst_12", "GST 12%"], ["gst_18", "GST 18%"], ["gst_28", "GST 28%"], ["gst_40", "GST 40%"]].map(([code, name]) => ({ code, name })));
 v1("GET", "/settings/embedding", "settings:read", () => ({ origins }));
-v1("PUT", "/settings/embedding", "settings:write", (c) => { origins = c.body["origins"] as string[]; return { origins }; });
+v1("PUT", "/settings/embedding", "settings:write", (c) => { fresh(c); origins = c.body["origins"] as string[]; return { origins }; });
 v1("GET", "/settings/host-sign-in", "settings:read", () => ({ trust_email: trust }));
 v1("PUT", "/settings/host-sign-in", "settings:write", (c) => { fresh(c); trust = c.body["trust_email"] === true; return { trust_email: trust }; }, false);
 let takeouts: Takeout[] = [];
@@ -525,8 +576,14 @@ function contractQuote(o: Organisation, lines: QuoteRequest["lines"], pincode?: 
   return quote({ lines }, o, Boolean(pincode));
 }
 on("POST", "/trade/quote", (c) => { const { organisation: o } = buying(c), b = c.body as unknown as QuoteRequest; if (b.coupon != null) fail(422, "invalid_body", "The body does not fit this request: `coupon` must be null for trade orders."); return contractQuote(o, b.lines, b.pincode); }, false);
+/** Sessions that met the name "Price Rise" already: it raises a contract price once. */
+const risen = new Set<string>();
 on("POST", "/trade/orders", (c) => {
   const { organisation: o, member: m } = buying(c), shipping = c.body["shipping"] as Address, again = checkoutAgain(c); if (again) return again;
+  placed(shipping);
+  if (shipping.name === "Price Rise" && !risen.has(c.sid)) { risen.add(c.sid); const first = (c.body["lines"] as QuoteRequest["lines"])[0]; for (const t of db.contract[first?.variant_id ?? ""] ?? []) t.unit = paise(t.unit.amount + 1000); }
+  // The next order offers this address again, and must not meet the same surprise.
+  else if (shipping.name === "Price Rise") shipping.name = "Stores";
   const q = contractQuote(o, c.body["lines"] as QuoteRequest["lines"], shipping.pincode), goods = q.subtotal.amount - Math.abs(q.discount.amount);
   if (q.total.amount > (c.body["expected_total"] as Money).amount) throw new Refuse(409, "price_changed", "The total has changed. Show the buyer the new one, and then order again.", { quote: q });
   if (o.minimum_order && goods < o.minimum_order.amount) fail(422, "below_minimum", "This cannot be done: the goods cost less than the contract's minimum order.");
@@ -553,8 +610,8 @@ on("POST", "/trade/approvals/:id", (c) => {
   if (o.state !== "awaiting_approval") fail(409, "order_state", "This cannot be done: somebody has already decided.");
   if (yes && member.order_limit && o.total.amount > member.order_limit.amount) fail(403, "over_limit", "This cannot be done: the order is above what this person may approve.");
   if (yes && o.payment_method === "credit") { if (of.credit_used.amount + o.total.amount > of.credit_limit.amount) fail(409, "credit_exceeded", "This cannot be done: the order is above the credit that is left."); of.credit_used = paise(of.credit_used.amount + o.total.amount); }
-  o.state = !yes ? "cancelled" : o.payment_method === "credit" ? "paid" : "payment_pending"; if (!yes) o.payment_state = "none";
-  o.events.push({ at: now(), text: yes ? "Approved" : `Rejected: ${why}`, actor: member.name }); return o;
+  o.state = !yes ? "cancelled" : o.payment_method === "credit" ? "paid" : "payment_pending"; if (!yes) { o.payment_state = "none"; for (const l of o.lines) { const x = find(l.variant_id); if (x) x.price.stock += l.quantity; } }
+  o.events.push({ at: now(), text: yes ? "Approved" : `Not approved: ${why}`, actor: member.name }); return o;
 });
 on("GET", "/trade/statement", (c) => { days(c); const { organisation: o } = org(c); let balance = 9_200_000; const entries = [["Order LK-20391", 4_860_000, 0], ["Payment by bank transfer, UTR 000142", 0, 6_000_000], ["Order LK-20404", 7_340_000, 0], ["Order LK-20410", 3_240_000, 0]].map(([t, d, k], i) => { balance += Number(d) - Number(k); return { at: db.ago(26 - i * 6), text: String(t), debit: d ? paise(Number(d)) : null, credit: k ? paise(Number(k)) : null, balance: paise(balance) }; }); return { opening: paise(9_200_000), entries, closing: o.credit_used, due: [{ date: db.dayOf(db.ahead(5)), amount: paise(8_060_000) }, { date: db.dayOf(db.ahead(19)), amount: paise(10_580_000) }] }; });
 on("GET", "/trade/members", (c) => db.members[admin(c).id] ?? []);

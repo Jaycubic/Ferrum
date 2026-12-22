@@ -62,14 +62,28 @@ pub async fn round(
 ) -> Result<Round, DbError> {
     let mut done = Round::default();
     let began = Instant::now();
-    let tenants = tokio::time::timeout(LIST_TIME, tools.db.active_tenants())
+    let list = async {
+        let open = tools.db.active_tenants().await?;
+        let shut = tools.db.suspended_tenants().await?;
+        let shut = shut.into_iter().map(|scope| (scope, false));
+        Ok::<_, DbError>(open.into_iter().map(|scope| (scope, true)).chain(shut))
+    };
+    let tenants = tokio::time::timeout(LIST_TIME, list)
         .await
         .map_err(|_| DbError::Busy)??;
-    for scope in tenants {
+    for (scope, open) in tenants {
         if stop.asked() {
             break;
         }
-        let work = one_tenant(tools, &scope, keep_records, &mut done);
+        let work = async {
+            if open {
+                one_tenant(tools, &scope, keep_records, &mut done).await;
+            } else {
+                let (jobs_done, jobs_failed) = jobs::run_money(tools, &scope).await;
+                done.jobs_done += jobs_done;
+                done.tenants_failed += u64::from(jobs_failed > 0);
+            }
+        };
         if tokio::time::timeout(tenant_time, work).await.is_err() {
             done.tenants_failed += 1;
             tracing::error!(tenant = %scope.tenant(), "this tenant took too long");
@@ -282,5 +296,60 @@ mod tests {
             let done = done.unwrap();
             assert_eq!((done.jobs_done, done.tenants_failed), (expected, 0));
         }
+    }
+
+    /// The buyers of a suspended shop get their money, and nothing else happens.
+    #[tokio::test]
+    async fn a_suspended_shop_still_returns_money() {
+        use ferrum_kernel::{Currency, Money};
+        use ferrum_payments::{Method, NewPayment, Settings};
+
+        let t = test_support::fresh().await;
+        let a = t.tenant("a").await;
+        let tools = tools(&t);
+        let line = leftovers(&t, &a).await;
+        let new = NewPayment {
+            payment: Uuid::now_v7(),
+            order: Uuid::now_v7(),
+            party: None,
+            method: Method::Test,
+            amount: Money::new(1_000, Currency::INR),
+        };
+        let own = tools.vault.tenant(a.tenant());
+        let settings = Settings {
+            test: true,
+            ..Settings::default()
+        };
+        let mut tx = t.db.tenant_tx(&a, OP).await.unwrap();
+        ferrum_payments::save_settings(&mut tx, &own, &settings, None, None)
+            .await
+            .unwrap();
+        ferrum_payments::start(&mut tx, &own, &new).await.unwrap();
+        ferrum_payments::test_outcome(&mut tx, new.payment, true)
+            .await
+            .unwrap();
+        ferrum_payments::refund_unplaceable(&mut tx, new.payment)
+            .await
+            .unwrap();
+        ferrum_identity::queue_mail(&mut tx, &tools.vault, "x@example.test", "Hello", "Text")
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        t.owner.set_active(a.tenant(), false).await.unwrap();
+
+        let done = once(&t, Duration::ZERO).await.unwrap();
+        // The outcome of the payment, and the refund.
+        let expected = Round {
+            jobs_done: 2,
+            ..Round::default()
+        };
+        assert_eq!(done, expected);
+        let mut tx = t.db.tenant_tx(&a, OP).await.unwrap();
+        let paid = ferrum_payments::find(&mut tx, new.payment).await.unwrap();
+        assert_eq!(paid.refunded, new.amount);
+        let mail = ferrum_identity::mail::waiting(&mut tx).await.unwrap();
+        assert_eq!(mail, 1);
+        drop(tx);
+        assert_eq!(held(&t, &a, line).await, 2);
     }
 }

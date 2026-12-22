@@ -117,7 +117,7 @@ pub async fn sign_in(
     if !redeem(tx, &keys, email, code).await? {
         return Ok(None);
     }
-    let id = proven(tx, vault, email).await?;
+    let id = find_or_create(tx, vault, email, "").await?;
     if let Some(old) = old {
         close_session(tx, vault, old).await?;
     }
@@ -158,43 +158,13 @@ pub(crate) async fn redeem(
     Ok(true)
 }
 
-/// The account of somebody who has just shown that the address is theirs.
-///
-/// A host may have made it before for one of its users who only claimed the address.
-/// That user loses it now, with the sessions and addresses they may have left there,
-/// or they could wait in it for its owner.
-pub(crate) async fn proven(
-    tx: &mut TenantTx,
-    vault: &Vault,
-    email: &Email,
-) -> Result<CustomerId, IdentityError> {
-    let tenant = tx.tenant();
-    let id = find_or_create(tx, vault, email, "").await?;
-    let claimed = sqlx::query(
-        "DELETE FROM identity.host_user
-         WHERE tenant_id = $1 AND customer_id = $2 AND NOT proven",
-    )
-    .bind(tenant.0)
-    .bind(id.0)
-    .execute(tx.conn())
-    .await?;
-    if claimed.rows_affected() > 0 {
-        for sql in [
-            "DELETE FROM identity.customer_session WHERE tenant_id = $1 AND customer_id = $2",
-            "DELETE FROM identity.address WHERE tenant_id = $1 AND customer_id = $2",
-        ] {
-            sqlx::query(sql)
-                .bind(tenant.0)
-                .bind(id.0)
-                .execute(tx.conn())
-                .await?;
-        }
-    }
-    Ok(id)
-}
-
 /// The customer with this address, made now if there was none. Call it only when
-/// something proves that the address is theirs, or a member of staff vouches.
+/// somebody has just shown that the address is theirs, or staff or a colleague name it
+/// and mean its owner.
+///
+/// A host may have made the account before for one of its users who only claimed the
+/// address. That user loses it now, with the sessions and addresses they may have left
+/// there, or they could wait in it for its owner.
 pub async fn find_or_create(
     tx: &mut TenantTx,
     vault: &Vault,
@@ -216,7 +186,7 @@ pub async fn find_or_create(
     .bind(keys.seal(NAME, name.as_bytes())?)
     .execute(tx.conn())
     .await?;
-    let id = sqlx::query_scalar(
+    let id: Uuid = sqlx::query_scalar(
         "SELECT customer_id FROM identity.customer
          WHERE tenant_id = $1 AND email_index = $2 FOR SHARE",
     )
@@ -224,7 +194,42 @@ pub async fn find_or_create(
     .bind(&index)
     .fetch_one(tx.conn())
     .await?;
+    let claimed = sqlx::query(
+        "DELETE FROM identity.host_user
+         WHERE tenant_id = $1 AND customer_id = $2 AND NOT proven",
+    )
+    .bind(tenant.0)
+    .bind(id)
+    .execute(tx.conn())
+    .await?;
+    if claimed.rows_affected() > 0 {
+        for sql in [
+            "DELETE FROM identity.customer_session WHERE tenant_id = $1 AND customer_id = $2",
+            "DELETE FROM identity.address WHERE tenant_id = $1 AND customer_id = $2",
+        ] {
+            sqlx::query(sql)
+                .bind(tenant.0)
+                .bind(id)
+                .execute(tx.conn())
+                .await?;
+        }
+    }
     Ok(CustomerId(id))
+}
+
+/// Whether the address of this customer is theirs. It is not while the account belongs
+/// to a host's user who only claimed it. Ask before giving anything to a customer
+/// because of their address.
+pub async fn address_proven(tx: &mut TenantTx, id: CustomerId) -> Result<bool, IdentityError> {
+    let claimed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM identity.host_user
+                        WHERE tenant_id = $1 AND customer_id = $2 AND NOT proven)",
+    )
+    .bind(tx.tenant().0)
+    .bind(id.0)
+    .fetch_one(tx.conn())
+    .await?;
+    Ok(!claimed)
 }
 
 /// Opens a session for somebody whose identity is already proven.

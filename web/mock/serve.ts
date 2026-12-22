@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { themeCss } from "../src/lib/theme.ts";
-import { embedOrigins, mock, shopInfo } from "./server.ts";
+import { embedOrigins, mock, shopInfo, shopProduct } from "./server.ts";
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url)), port = Number(process.env["PORT"] ?? 7411);
 const elements = fileURLToPath(new URL("../../elements/", import.meta.url));
@@ -26,6 +26,11 @@ const PAGES: [root: string, file: string, title: string, kind: Kind][] = [
 ];
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 const escape = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** A product page carries its product too. An unknown one gets the page that says so. */
+const productAt = (path: string): Record<string, unknown> => {
+  const slug = /^\/p\/([^/]+)$/.exec(path)?.[1];
+  try { return slug ? { [`/shop/products/${slug}`]: shopProduct(slug) } : {}; } catch { return {}; }
+};
 /** `<` is the only character that can end a data block early. */
 const data = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
 
@@ -47,7 +52,7 @@ createServer((req, res) => {
   let head = page ? `<title>${page[2]}</title><meta name="robots" content="noindex">` : `<title>${escape(info.name)}</title><meta name="description" content="${escape(info.tagline ?? "")}">`;
   if (kind === "store" || !page || kind === "panel") {
     style = themeCss(info.theme, info.theme_css); head += `<style>${style}</style>`;
-    html = html.replace("<!--ferrum:data-->", () => `<script type="application/json" id="ferrum-data">${data({ "/shop/info": info, ...(kind === "panel" ? { panel: { origins: embedOrigins() } } : {}) })}</script>`);
+    html = html.replace("<!--ferrum:data-->", () => `<script type="application/json" id="ferrum-data">${data({ "/shop/info": info, ...productAt(path), ...(kind === "panel" ? { panel: { origins: embedOrigins() } } : {}) })}</script>`);
   }
   html = html.includes("<!--ferrum:head-->") ? html.replace(/<!--ferrum:head-->[\s\S]*<!--\/ferrum:head-->/, () => head) : html.replace(/<meta name="robots"[^>]*>\s*<title>[^<]*<\/title>/, () => head);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": policy(kind, style), "Referrer-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff" });

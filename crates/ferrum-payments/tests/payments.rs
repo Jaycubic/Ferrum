@@ -10,9 +10,10 @@ use ferrum_kernel::{Currency, Money};
 use ferrum_payments::ledger::{self, Account};
 use ferrum_payments::{
     Claimed, Handled, Method, NewPayment, NewRefund, News, Next, Outcome, PaymentError,
-    RefundState, Settings, State, abandon, checked, claimed, differences, due_checks, due_refunds,
-    enabled_methods, find, handle, hook, list, opened, pending, received, refund, refund_answer,
-    refund_unplaceable, refunds, resume, save_settings, settings, start, test_outcome,
+    RefundState, Settings, State, Unreturned, abandon, checked, claimed, differences, due_checks,
+    due_refunds, enabled_methods, find, handle, hook, list, opened, pending, received, refund,
+    refund_answer, refund_unplaceable, refunds, resume, save_settings, settings, start,
+    test_outcome, unreturned,
 };
 use ferrum_vault::{TenantVault, Vault};
 use serde_json::{Value, json};
@@ -742,6 +743,72 @@ async fn a_lost_dispute_takes_the_money_back_once() {
     assert!(shop.message(&too_much, "event-3").await.unwrap().is_empty());
     assert_eq!(shop.balance(Account::Gateway).await, 600);
     assert_eq!(shop.balance(Account::Chargebacks).await, 400);
+
+    // What the bank took cannot go back a second time.
+    let known = in_tx!(shop, |tx| find(tx, new.payment)).unwrap();
+    assert_eq!(
+        (known.charged_back, known.left().unwrap()),
+        (inr(400), inr(600))
+    );
+    let twice = in_tx!(shop, |tx| refund(tx, &new_refund(new.payment, 601)));
+    assert!(twice.is_err());
+    in_tx!(shop, |tx| refund(tx, &new_refund(new.payment, 600))).unwrap();
+}
+
+#[tokio::test]
+async fn a_lost_dispute_stops_a_refund_that_was_not_sent() {
+    let shop = shop().await;
+    let (new, theirs) = shop.paid(1_000).await;
+    in_tx!(shop, |tx| refund(tx, &new_refund(new.payment, 300))).unwrap();
+    in_tx!(shop, |tx| refund(tx, &new_refund(new.payment, 700))).unwrap();
+    let body = dispute_event("disp_1", &theirs, 600, now());
+    let outcomes = shop.message(&body, "event-1").await.unwrap();
+    assert_eq!(outcomes.len(), 2);
+    assert!(matches!(outcomes[1].news, News::RefundFailed { amount, .. } if amount == inr(700)));
+    shop.refund_round().await;
+    assert_eq!(shop.fake.bank.lock().unwrap().refunds.len(), 1);
+    let waiting = in_tx!(shop, |tx| unreturned(tx, None)).unwrap();
+    let left = Unreturned {
+        order: new.order,
+        payment: new.payment,
+        amount: inr(100),
+    };
+    assert_eq!(waiting, [left]);
+}
+
+/// Ferrum asks for a day only. A message that was held up for longer, but not past the
+/// window, still counts, and only once.
+#[tokio::test]
+async fn a_late_message_pays_once_after_the_questions_ended() {
+    let shop = shop().await;
+    let new = payment(Method::Razorpay, 1_000);
+    let order = shop.at_gateway(&new).await;
+    shop.owner("UPDATE payments.attempt SET next_check_at = NULL")
+        .await;
+    let theirs = shop.fake.pay(&order, "captured");
+    let body = payment_event("payment.captured", &theirs, now() - 70 * 3600);
+    let outcomes = shop.message(&body, "event-1").await.unwrap();
+    assert!(matches!(outcomes[0].news, News::Paid { .. }));
+    // The same message, and the same payment under a new id and time.
+    assert!(shop.message(&body, "event-2").await.unwrap().is_empty());
+    let again = payment_event("payment.captured", &theirs, now() - 60 * 3600);
+    assert!(shop.message(&again, "event-3").await.unwrap().is_empty());
+    assert_eq!(shop.balance(Account::Gateway).await, 1_000);
+}
+
+/// The money of its buyers goes on when a shop is shut, until it is deleted.
+#[tokio::test]
+async fn the_hook_of_a_shut_shop_still_opens() {
+    let shop = shop().await;
+    let id = shop.a.tenant();
+    let hook = async || shop.t.db.resolve_payment_hook(id.0).await.unwrap();
+    shop.t.owner.set_active(id, false).await.unwrap();
+    assert!(hook().await.is_some());
+    shop.owner("UPDATE directory.tenant SET state = 'closing'")
+        .await;
+    assert!(hook().await.is_some());
+    shop.owner("UPDATE tenancy.shop SET erasing = true").await;
+    assert!(hook().await.is_none());
 }
 
 // ------------------------------------------------------------------ the browser's word

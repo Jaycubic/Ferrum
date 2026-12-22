@@ -129,6 +129,7 @@ async fn every_report_tells_the_same_story() {
     shop.staff("POST", &format!("/v1/orders/{id}/refunds"), &refund)
         .await
         .ok();
+    send_refunds(&shop).await;
     let left = 2 * one - 30_000;
     let month = &today[..7];
     let days = shop.report("/v1/reports/sales").await;

@@ -165,12 +165,22 @@ pub(crate) async fn active_tenants(pool: &PgPool) -> Result<Vec<TenantScope>, Db
     let ids: Vec<Uuid> = sqlx::query_scalar("SELECT directory.active_tenants()")
         .fetch_all(pool)
         .await?;
-    Ok(ids
-        .into_iter()
+    Ok(scopes(ids))
+}
+
+pub(crate) async fn suspended_tenants(pool: &PgPool) -> Result<Vec<TenantScope>, DbError> {
+    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT directory.suspended_tenants()")
+        .fetch_all(pool)
+        .await?;
+    Ok(scopes(ids))
+}
+
+fn scopes(ids: Vec<Uuid>) -> Vec<TenantScope> {
+    ids.into_iter()
         .map(|id| TenantScope {
             tenant: TenantId(id),
         })
-        .collect())
+        .collect()
 }
 
 /// A key as its shop sees it. The key itself cannot be read again.

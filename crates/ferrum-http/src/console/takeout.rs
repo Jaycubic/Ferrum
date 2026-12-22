@@ -100,9 +100,7 @@ pub async fn download(
     let id = ids(path)?;
     let mut tx = state.db.tenant_tx(scope, "takeout.take").await?;
     let parts = export::take(&mut tx, id).await?;
-    let data = Data::new()
-        .word("what", "everything")
-        .actor(&auth.actor());
+    let data = Data::new().word("what", "everything").actor(&auth.actor());
     ferrum_journal::append(&mut tx, Kind::DataExported, id, data).await?;
     tx.commit().await?;
 

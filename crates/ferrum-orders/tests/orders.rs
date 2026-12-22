@@ -200,6 +200,7 @@ async fn money_that_comes_late_buys_the_goods_or_goes_back() {
     shop.time_passes(true).await;
     let lucky = shop.paid(&[(shirt, 1)]).await;
     shop.pays(unlucky.payment, true).await.unwrap();
+    shop.settle().await;
     shop.must_be(unlucky.order, OrderState::Cancelled, PaymentState::Refunded)
         .await;
     shop.must_be(lucky.order, OrderState::Paid, PaymentState::Paid)
@@ -244,7 +245,7 @@ async fn cancelling_gives_back_units_coupon_and_money() {
         shop.settle().await;
         shop.must_be(placed.order, OrderState::Cancelled, end).await;
         assert_eq!(shop.units(shirt).await, (1, 0, 0));
-        assert!(shop.balances().await.values().all(|minor| *minor == 0));
+        shop.nothing_was_sold().await;
         let mut tx = shop.tx().await;
         let papers = of_order(&mut tx, &shop.vault, placed.order).await.unwrap();
         assert_eq!(papers.len(), 2);
@@ -347,7 +348,7 @@ async fn returns_restock_once_and_refund_once() {
     shop.settle().await;
     shop.must_be(placed.order, OrderState::Refunded, PaymentState::Refunded)
         .await;
-    assert!(shop.balances().await.values().all(|minor| *minor == 0));
+    shop.nothing_was_sold().await;
 
     let mut tx = shop.tx().await;
     let papers = of_order(&mut tx, &shop.vault, placed.order).await.unwrap();
@@ -398,6 +399,11 @@ async fn refunds_stop_at_what_was_paid() {
     shop.refund(placed.order, total - 1_000, true)
         .await
         .unwrap();
+    // The gateway has not answered yet, and still the order is closed.
+    assert!(matches!(
+        shop.cancel(placed.order).await,
+        Err(OrderError::WrongState(_))
+    ));
     shop.settle().await;
     shop.must_be(placed.order, OrderState::Refunded, PaymentState::Refunded)
         .await;
@@ -785,7 +791,7 @@ async fn nothing_personal_is_written_in_the_open() {
         let sql = format!("SELECT count(*) FROM {schema}.\"{table}\" AS t WHERE t::text ~* $1");
         let found: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(format!(
-                "asha|sample street|98765 43210\"|{}",
+                "asha|sample street|98765 43210|{}",
                 placed.token.as_str()
             ))
             .fetch_one(tx.conn())

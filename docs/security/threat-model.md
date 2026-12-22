@@ -90,7 +90,7 @@ Settings tests are in [`storefront.rs`](../../crates/ferrum-storefront/tests/sto
 | T15, invitations | `an_invitation_works_once_and_only_at_its_shop` |
 | T16, sessions | `signing_in_never_keeps_the_browsers_old_session`, `new_permissions_and_passwords_sign_out_everywhere`, `serious_changes_need_a_fresh_sign_in`, `idle_and_old_sessions_end` |
 | T16, permissions | `nobody_deals_in_permissions_they_lack`, `two_managers_cannot_remove_each_other` |
-| T16, users of a host | `a_hosts_user_signs_in_with_a_token_once`, `a_host_token_used_twice_at_once_works_once`, `foreign_old_and_changed_host_tokens_are_refused`, `a_host_cannot_open_an_account_by_its_address`, `the_owner_of_an_address_takes_the_account_from_a_hosts_user` |
+| T16, users of a host | `a_hosts_user_signs_in_with_a_token_once`, `staff_cannot_make_a_host_token`, `a_host_token_used_twice_at_once_works_once`, `foreign_old_and_changed_host_tokens_are_refused`, `a_host_cannot_open_an_account_by_its_address`, `the_owner_of_an_address_takes_the_account_from_a_hosts_user`. [`orders.rs`](../../crates/ferrum-http/tests/orders.rs): `a_claimed_address_brings_no_orders`, and in `orders/trade.rs` `a_claimed_address_opens_no_business`, `a_claimed_address_cannot_apply` |
 | Cross-site requests | `requests_from_other_websites_are_refused`, `answers_tell_browsers_to_be_careful` |
 | Stolen database | `a_stolen_database_names_nobody_and_opens_nothing` |
 | Slow or greedy visitors | `edge.rs`: `a_visitor_who_never_finishes_the_headers_is_cut_off`, `one_address_cannot_take_every_connection` |
@@ -125,7 +125,7 @@ In `ferrum-orders`: [`orders.rs`](../../crates/ferrum-orders/tests/orders.rs), [
 |---|---|
 | T1 | `another_tenant_sees_nothing` (every table), `an_order_of_one_shop_cannot_use_another_shops_goods`. Routes: `another_shop_sees_and_changes_nothing`, `every_staff_route_needs_a_login_and_its_permission`, `an_order_opens_only_with_its_token_or_to_its_customer` |
 | T3 | `races.rs`: `a_hundred_buyers_and_ten_units`, `a_coupon_is_not_used_too_often`, `carts_in_opposite_orders_never_block_each_other`, `only_one_of_cancel_and_dispatch_wins`, `payment_and_expiry_at_once_end_well`, `a_return_is_received_once`, `a_hundred_invoices_at_once_have_no_gap`. Routes: `a_double_click_places_one_order` |
-| T4 | `one_payment_makes_one_sale`, `returns_restock_once_and_refund_once`, `refunds_stop_at_what_was_paid`, `money_that_comes_late_buys_the_goods_or_goes_back`. Routes: `a_double_click_places_one_order`, `a_gateway_payment_from_checkout_to_refund` |
+| T4 | `one_payment_makes_one_sale`, `returns_restock_once_and_refund_once`, `refunds_stop_at_what_was_paid`, `money_that_comes_late_buys_the_goods_or_goes_back`. In [`refused.rs`](../../crates/ferrum-orders/tests/refused.rs): `a_refused_refund_of_a_cancelled_order_can_be_tried_again`, `a_refused_refund_of_a_second_charge_can_be_tried_again`, `units_back_on_sale_are_not_sent_after_a_refused_refund`, `nothing_is_sent_or_refunded_after_the_bank_took_the_money`. Routes: `a_double_click_places_one_order`, `a_gateway_payment_from_checkout_to_refund` |
 | T5 | `the_price_is_made_here_and_never_taken`. Routes: `a_price_from_the_browser_is_never_used` |
 | T6, joined with orders | Routes: `a_gateway_payment_from_checkout_to_refund` |
 | T7 | Routes: `a_price_from_the_browser_is_never_used` |

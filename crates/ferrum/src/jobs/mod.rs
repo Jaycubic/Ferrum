@@ -35,6 +35,24 @@ pub async fn run_all(tools: &Tools, scope: &TenantScope) -> (u64, u64) {
         ("payments", payments::run(tools, scope).await),
         ("trade", trade::run(tools, scope).await),
     ];
+    count(tools, scope, results).await
+}
+
+/// The jobs for a suspended shop: only those that finish what its buyers paid. Sending
+/// mail, webhooks, exports and the rest wait until it is open again.
+pub async fn run_money(tools: &Tools, scope: &TenantScope) -> (u64, u64) {
+    let results = [
+        ("orders", orders::run(tools, scope).await),
+        ("payments", payments::run(tools, scope).await),
+    ];
+    count(tools, scope, results).await
+}
+
+async fn count<const N: usize>(
+    tools: &Tools,
+    scope: &TenantScope,
+    results: [(&'static str, Result<u64, JobError>); N],
+) -> (u64, u64) {
     let (mut done, mut failed) = (0, 0);
     for (job, result) in results {
         match result {

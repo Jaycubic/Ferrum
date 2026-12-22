@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { ProblemError } from "@ferrum/client";
 import { expect, test } from "vitest";
-import { ago, date, moment, rangeProblem, shortDate, weekday } from "../src/lib/dates";
-import { isGstin, isPhone, isPincode } from "../src/lib/india";
+import { ago, date, dayStart, moment, rangeProblem, shortDate, weekday } from "../src/lib/dates";
+import { isGstin, isPhone, isPincode, misplaced, stateFits, STATES } from "../src/lib/india";
+import { legalMissing, legalProblems } from "../src/lib/legal";
 import { explain, reference } from "../src/lib/problem";
+import { refundOnItsWay, returnLabel } from "../src/lib/refunds";
 import { safeUrl } from "../src/store/pay";
 import { taxOf } from "../src/trade/session";
 import { textBlocks } from "../src/desk/shop";
@@ -62,4 +64,37 @@ test("every refusal of a trade account says what to do, in our own words", () =>
 test("a price sheet says whether GST is in its prices", () => {
   const [yes, no] = [{ tax_inclusive: true }, { tax_inclusive: false }];
   expect([taxOf([yes, yes]), taxOf([no]), taxOf([yes, no]), taxOf([])]).toEqual(["in", "out", "mixed", "out"]);
+});
+test("a day becomes the moment it begins, and nonsense becomes nothing", () => {
+  expect(dayStart("2026-12-22")).toBe(new Date(2026, 11, 22).toISOString());
+  expect(dayStart("2026-12-31", 1)).toBe(new Date(2027, 0, 1).toISOString());
+  expect([dayStart(""), dayStart("soon")]).toEqual(["", ""]);
+});
+test("a refund is on its way until the server says it is done", () => {
+  const at = "2026-12-22T09:00:00Z", said = (...texts: string[]) => texts.map((text) => ({ at, text, actor: "" }));
+  const order = (payment_state: "paid" | "partly_refunded" | "refunded" | "none", ...texts: string[]) => ({ payment_state, state: "completed" as const, returns: [], events: said("Order placed", ...texts) });
+  expect(refundOnItsWay(order("paid"))).toBeNull();
+  expect(refundOnItsWay(order("paid", "Refund on its way: Dented lid"))).toEqual({ of: "refund", state: "sent" });
+  expect(refundOnItsWay(order("partly_refunded", "Refund on its way: Dented lid", "Refund done"))).toBeNull();
+  expect(refundOnItsWay(order("paid", "Refund on its way: Dented lid", "The gateway refused the refund"))).toEqual({ of: "refund", state: "failed" });
+  expect(refundOnItsWay(order("paid", "Order cancelled: No stock"))).toEqual({ of: "cancel", state: "sent" });
+  expect([refundOnItsWay(order("none", "Order cancelled")), refundOnItsWay(order("refunded", "Refund done", "Order cancelled"))]).toEqual([null, null]);
+});
+test("a return says refunded only when the money has left", () => {
+  const at = "2026-12-22T09:00:00Z", back = (id: string, state: "received" | "refunded") => ({ id, state, reason: "", lines: [], refund: state === "refunded" ? { amount: 100, currency: "INR" } : null, created_at: at });
+  const order = (state: "received" | "refunded", ...texts: string[]) => ({ payment_state: "partly_refunded" as const, state: "completed" as const, returns: [back("a", "refunded"), back("b", state)], events: texts.map((text) => ({ at, text, actor: "" })) });
+  const words = (o: ReturnType<typeof order>) => o.returns.map((r) => returnLabel(r, o, refundOnItsWay(o))[1]);
+  expect(words(order("refunded", "Return closed", "Refund done", "Return closed"))).toEqual(["Refunded", "Refund on its way"]);
+  expect(words(order("refunded", "Return closed", "Refund done", "Return closed", "Refund done"))).toEqual(["Refunded", "Refunded"]);
+});
+test("a new shop has no legal details, and the page names each one", () => {
+  const empty = { business_name: "", address: "", gstin: null, support_email: "", support_phone: "", grievance_officer: "" };
+  expect(Object.keys(legalProblems(empty))).toEqual(["business_name", "address", "support_email", "support_phone", "grievance_officer"]);
+  expect(legalMissing({ business_name: "Example Pans", address: "1 Example Road, Pune", gstin: null, support_email: "help@pans.example.test", support_phone: "020 5550 0142", grievance_officer: "Grievance desk" })).toBe(false);
+});
+test("a state fits its own pincodes, and an unknown pincode proves nothing", () => {
+  expect([stateFits("27", "411001"), stateFits("29", "411001"), stateFits("36", "500034"), stateFits("37", "500034"), stateFits("34", "673310")]).toEqual([true, false, true, true, true]);
+  expect(STATES.every(([code]) => stateFits(code, "990001"))).toBe(true);
+  expect(misplaced("29", "411001")).toBe("411001 is not in Karnataka. Correct the pincode or the state.");
+  expect([misplaced("", "411001"), misplaced("29", "41"), misplaced("27", "411001")]).toEqual([false, false, false]);
 });

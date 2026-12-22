@@ -78,6 +78,7 @@ fn word<T: for<'a> Deserialize<'a>>(name: &str, value: String) -> Result<T, Prob
 }
 
 /// Adds an extension, switched off. The body is the `.wasm` file, of 1 MB at most.
+/// Staff need a sign-in of the last ten minutes.
 #[utoipa::path(post, path = "/v1/extensions", tag = "extensions",
     request_body(content = Vec<u8>, content_type = "application/wasm"),
     params(
@@ -100,7 +101,7 @@ pub async fn add(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
     const OP: &str = "extension.add";
-    let scope = auth.require(EXTENSIONS_MANAGE)?;
+    let scope = auth.require_fresh(EXTENSIONS_MANAGE)?;
     let key = idempotency_key(&headers)?;
     let [name, hook, on_error] = query(&uri, ["name", "hook", "on_error"])?;
     let missing = || Problem::refused("invalid_query", "`name` and `hook` are required.");
@@ -138,7 +139,8 @@ pub struct ExtensionChange {
     on_error: Option<OnError>,
 }
 
-/// Switches an extension on or off, and forgets its last error.
+/// Switches an extension on or off, and forgets its last error. Staff need a sign-in of
+/// the last ten minutes.
 #[utoipa::path(put, path = "/v1/extensions/{id}", tag = "extensions",
     request_body = ExtensionChange,
     params(("id" = Uuid, Path),
@@ -157,7 +159,7 @@ pub async fn change(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
     const OP: &str = "extension.change";
-    let scope = auth.require(EXTENSIONS_MANAGE)?;
+    let scope = auth.require_fresh(EXTENSIONS_MANAGE)?;
     let id = ids(path)?;
     let key = idempotency_key(&headers)?;
     let body = read(body)?;

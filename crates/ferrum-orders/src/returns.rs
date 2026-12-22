@@ -9,7 +9,7 @@ use ferrum_kernel::{Money, VariantId};
 use ferrum_vault::Vault;
 use uuid::Uuid;
 
-use crate::change::{RefundRequest, close_unpaid, pay_back, refundable};
+use crate::change::{RefundRequest, close_unpaid, left, pay_back, refundable};
 use crate::event::{What, record, seal_note, typed};
 use crate::head::{Head, OrderState, PaymentState, lines};
 use crate::view::{Return, ReturnState};
@@ -119,8 +119,8 @@ pub enum Decision {
     Receive {
         restock: bool,
     },
-    /// Returns this much money. `None` only for an order nobody paid, of which
-    /// everything came back.
+    /// Returns this much money. `None` only if there is none to return: the order was
+    /// free, its money went back already, or nobody paid and everything came back.
     Refund {
         amount: Option<Money>,
         staff: Option<Uuid>,
@@ -210,10 +210,18 @@ pub async fn decide(
             if head.payment_state()? == PaymentState::Pending {
                 return unpaid(tx, vault, &mut head, amount).await;
             }
-            let amount = amount.ok_or(OrderError::Invalid("say how much to refund in `refund`"))?;
+            let Some(amount) = amount else {
+                return match left(tx, &head).await? {
+                    Some(left) if left.minor() > 0 => {
+                        Err(OrderError::Invalid("say how much to refund in `refund`"))
+                    }
+                    _ => Ok(()),
+                };
+            };
             refundable(tx, &head).await?;
             let request = RefundRequest {
                 refund: Uuid::now_v7(),
+                payment: None,
                 amount,
                 reason: String::new(),
                 restock: false,

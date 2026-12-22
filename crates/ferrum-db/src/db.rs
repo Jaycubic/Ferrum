@@ -162,6 +162,11 @@ impl WorkerDb {
         directory::active_tenants(&self.pool).await
     }
 
+    /// Shops that are shut. Only the money of their buyers is still looked after.
+    pub async fn suspended_tenants(&self) -> Result<Vec<TenantScope>, DbError> {
+        directory::suspended_tenants(&self.pool).await
+    }
+
     pub async fn tenant_tx(
         &self,
         scope: &TenantScope,

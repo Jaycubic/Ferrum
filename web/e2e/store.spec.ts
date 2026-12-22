@@ -40,6 +40,8 @@ test("a guest buys with a test payment, then cancels", async ({ page }) => {
   await page.getByRole("button", { name: "Cancel order" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Cancel order" }).click();
   await expect(page.getByRole("heading", { name: "Order cancelled" })).toBeVisible();
+  await expect(page.getByText("Your money is on its way back to the way you paid.")).toBeVisible();
+  await expect(page.getByText(/^Your money went back/)).toBeVisible();
 });
 test("a price that rises is shown before anything is charged", async ({ page }) => {
   await addOne(page); await page.goto("/checkout"); await fillAddress(page, "Price Rise");
@@ -103,4 +105,24 @@ test("a customer finds their reviews, and credit notes open", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1, name: /Hello/ })).toBeVisible();
   await page.getByRole("link", { name: "Reviews", exact: true }).click();
   await expect(page.getByRole("heading", { name: "You have not written a review" })).toBeVisible(); await sound(page);
+});
+test("nothing jumps while a page loads slowly", async ({ page }) => {
+  await addOne(page);
+  await page.addInitScript(() => {
+    const seen = window as unknown as { moved: number }; seen.moved = 0;
+    new PerformanceObserver((list) => { for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) seen.moved += e.value; }).observe({ type: "layout-shift", buffered: true });
+  });
+  // Each script and each answer takes its time, as on a phone far from the city.
+  for (const slow of ["**/assets/*.js", "**/shop/**"]) await page.route(slow, async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
+  for (const path of ["/", "/search", "/p/deep-kadai", "/cart"]) {
+    await page.goto(path); await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible(); await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => (window as unknown as { moved: number }).moved), path).toBeLessThan(0.1);
+  }
+});
+test("a state that the pincode is not in is named at both fields", async ({ page }) => {
+  await addOne(page); await page.goto("/checkout"); await fillAddress(page);
+  const said = page.getByText("411001 is not in Karnataka. Correct the pincode or the state.");
+  await page.getByLabel("State").selectOption({ label: "Karnataka" }); await page.getByLabel("State").blur();
+  await expect(said).toHaveCount(2); await expect(page.getByLabel("State")).toHaveAttribute("aria-invalid", "true"); await sound(page);
+  await page.getByLabel("State").selectOption({ label: "Maharashtra" }); await expect(said).toHaveCount(0);
 });

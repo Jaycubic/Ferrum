@@ -133,6 +133,11 @@ async fn places_belong_to_one_tenant() {
             state_code: "MH".into(),
             ..place("x")
         },
+        // Bengaluru is not in Maharashtra: the invoices would carry the wrong tax.
+        Location {
+            pincode: "560001".into(),
+            ..place("x")
+        },
         Location {
             name: " x".into(),
             ..place("x")

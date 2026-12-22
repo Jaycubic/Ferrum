@@ -36,6 +36,11 @@ export const isoDay = (at: Date): string => {
   return local.toISOString().slice(0, 10);
 };
 export const daysAgo = (days: number): string => isoDay(new Date(Date.now() - days * DAY));
+/** The moment a day begins here, `later` days on, for filters that take a time. Empty when it is not a day. */
+export function dayStart(isoDate: string, later = 0): string {
+  const [y = 0, m = 0, d = 0] = isoDate.split("-").map(Number), at = plainDate(isoDate) ? new Date(y, m - 1, d + later) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toISOString() : "";
+}
 /** The server refuses longer times, so the page says it first. Both days count. */
 export const MOST_DAYS = 366;
 export function rangeProblem(from: string, to: string): string | undefined {

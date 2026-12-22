@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .wrap{width:100%;max-width:var(--fe-page);margin-inline:auto;padding-inline:clamp(1rem,3vw,2rem)}
 .body{flex:1}
+/* Keeps the footer below the screen until the page is there, so that it never jumps. */
+.body:has([data-waiting]){min-height:100dvh}
 .body main{padding-bottom:var(--fe-12)}
 .body main:has(> .hero:first-child){padding-bottom:0}
 .narrow{max-width:38rem;display:grid;gap:var(--fe-4);align-content:start}

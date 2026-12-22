@@ -128,6 +128,121 @@ pub async fn refunds(tx: &mut TenantTx, payment: Uuid) -> Result<Vec<Refund>, Pa
     rows.into_iter().map(Refund::try_from).collect()
 }
 
+/// Money that should have gone back to a buyer, but the gateway refused, and nobody
+/// has asked for it again. [`refund`] with this payment asks again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unreturned {
+    pub order: Uuid,
+    pub payment: Uuid,
+    pub amount: Money,
+}
+
+#[derive(sqlx::FromRow)]
+struct RefusedRow {
+    order_id: Uuid,
+    payment_id: Uuid,
+    currency: String,
+    /// What is left of the payment.
+    left: i64,
+    amount: i64,
+    failed: bool,
+    created_at: OffsetDateTime,
+    ended_at: Option<OffsetDateTime>,
+}
+
+/// The refused refunds of these orders, or of all orders, that wait for somebody to
+/// try again.
+pub async fn unreturned(
+    tx: &mut TenantTx,
+    orders: Option<&[Uuid]>,
+) -> Result<Vec<Unreturned>, PaymentError> {
+    let tenant = tx.tenant().0;
+    let rows: Vec<RefusedRow> = sqlx::query_as(
+        "SELECT a.order_id, a.payment_id, a.currency,
+                a.amount - a.refund_total - a.charged_back AS left,
+                r.amount, r.state = 'failed' AS failed, r.created_at, r.ended_at
+         FROM payments.attempt AS a
+         JOIN payments.refund AS r ON r.tenant_id = $1 AND r.payment_id = a.payment_id
+         WHERE a.tenant_id = $1 AND ($2::uuid[] IS NULL OR a.order_id = ANY ($2))
+           AND a.amount > a.refund_total + a.charged_back
+           AND EXISTS (SELECT FROM payments.refund AS f
+                       WHERE f.tenant_id = $1 AND f.payment_id = a.payment_id
+                         AND f.state = 'failed')
+         ORDER BY a.order_id, a.payment_id, r.created_at, r.refund_id",
+    )
+    .bind(tenant)
+    .bind(orders)
+    .fetch_all(tx.conn())
+    .await?;
+    let mut found = Vec::new();
+    for rows in rows.chunk_by(|a, b| a.payment_id == b.payment_id) {
+        let amount = still_owed(rows).min(rows[0].left);
+        if amount > 0 {
+            found.push(Unreturned {
+                order: rows[0].order_id,
+                payment: rows[0].payment_id,
+                amount: money(amount, &rows[0].currency)?,
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Adds up refusals. A refund that was asked for after a refusal makes up for it,
+/// unless it was refused too.
+fn still_owed(rows: &[RefusedRow]) -> i64 {
+    let mut owed: Vec<(OffsetDateTime, i64)> = Vec::new();
+    for row in rows {
+        let mut again = row.amount;
+        for (refused_at, amount) in &mut owed {
+            if *refused_at <= row.created_at {
+                let part = again.min(*amount);
+                *amount -= part;
+                again -= part;
+            }
+        }
+        if row.failed {
+            owed.push((row.ended_at.unwrap_or(row.created_at), row.amount));
+        }
+    }
+    owed.iter()
+        .fold(0, |sum, (_, amount)| sum.saturating_add(*amount))
+}
+
+/// Gives up refunds that were not sent yet and that the bank has paid already by
+/// taking the money back. One that was sent may have worked, so it stays.
+pub(crate) async fn stop_unsent(
+    tx: &mut TenantTx,
+    payment: &Payment,
+) -> Result<Vec<Outcome>, PaymentError> {
+    let mut over = payment
+        .refund_total
+        .checked_add(payment.charged_back)?
+        .checked_sub(payment.amount)?
+        .minor();
+    let tenant = tx.tenant().0;
+    // The lock also waits for a worker that is about to send one.
+    let unsent: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT refund_id, amount FROM payments.refund
+         WHERE tenant_id = $1 AND payment_id = $2 AND state = 'queued' AND tries = 0
+         ORDER BY created_at DESC, refund_id DESC
+         FOR UPDATE",
+    )
+    .bind(tenant)
+    .bind(payment.id)
+    .fetch_all(tx.conn())
+    .await?;
+    let mut outcomes = Vec::new();
+    for (refund, amount) in unsent {
+        if over <= 0 {
+            break;
+        }
+        outcomes.extend(refuse(tx, refund, "charged back").await?);
+        over -= amount;
+    }
+    Ok(outcomes)
+}
+
 /// Asks for part or all of a payment to be returned. All refunds of a payment
 /// together never exceed it, also when many are asked for at once. The worker sends
 /// it to the gateway; money that was paid by hand is returned by hand, so then the
@@ -149,13 +264,13 @@ pub async fn refund(
     if payment.state != State::Paid {
         return Err(PaymentError::WrongState);
     }
-    let left = payment.amount.checked_sub(payment.refund_total)?;
+    let left = payment.left()?;
     left.checked_sub(new.amount)?;
     let tenant = tx.tenant().0;
     let reserved = sqlx::query(
         "UPDATE payments.attempt SET refund_total = refund_total + $3
          WHERE tenant_id = $1 AND payment_id = $2 AND state = 'paid'
-           AND $3 <= amount - refund_total",
+           AND $3 <= amount - refund_total - charged_back",
     )
     .bind(tenant)
     .bind(new.payment)
@@ -211,7 +326,7 @@ pub(crate) async fn refund_whole(
     if now.state != State::Paid {
         return Err(PaymentError::WrongState);
     }
-    let left = now.amount.checked_sub(now.refund_total)?;
+    let left = now.left()?;
     if left.minor() == 0 {
         return Ok(None);
     }

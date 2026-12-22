@@ -310,6 +310,20 @@ impl Shop {
         format!("__Host-ferrum_staff={}", token.unwrap().as_str())
     }
 
+    async fn sign_ins_are_fresh(&self, fresh: bool) {
+        let mut admin = sqlx::PgConnection::connect(&self.t.admin_url)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE identity.staff_session SET fresh_until = now()
+                 + CASE WHEN $1 THEN interval '1 minute' ELSE interval '-1 minute' END",
+        )
+        .bind(fresh)
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    }
+
     async fn customer_cookie(&self, email: &str) -> String {
         let mut tx = self.tx().await;
         let email = Email::parse(email).unwrap();
@@ -321,6 +335,19 @@ impl Shop {
             .unwrap();
         tx.commit().await.unwrap();
         format!("__Host-ferrum_customer={}", token.as_str())
+    }
+
+    /// A user of a host that sends this address without checking it, as a cookie.
+    async fn claimant(&self, email: &str) -> String {
+        let user = json!({ "subject": "mallory", "email": email, "name": "Mallory" });
+        let made = self.staff("POST", "/v1/host-sessions", &user).await.ok();
+        let body = json!({ "token": made["token"], "code": null });
+        let reply = self.visit("a=b", "POST", "/shop/session/host", &body).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let mut set = reply.headers.get_all("set-cookie").iter();
+        let set = set.find(|v| !v.to_str().unwrap().contains("Max-Age=0"));
+        let set = set.unwrap().to_str().unwrap();
+        set.split(';').next().unwrap().to_owned()
     }
 
     async fn hook(&self, body: &[u8], signature: &str, event: &str) -> Reply {
@@ -587,23 +614,7 @@ async fn a_gateway_payment_from_checkout_to_refund() {
         .ok();
     assert_eq!(shop.look(order).await["state"], "cancelled");
     for _ in 0..2 {
-        let own = shop.vault.tenant(shop.a.tenant());
-        let mut tx = shop.t.worker.tenant_tx(&shop.a, "test").await.unwrap();
-        let due = ferrum_payments::due_refunds(&mut tx, &own, 10)
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
-        for due in due {
-            let answer = shop.fake.gateways.refund(&due).await;
-            let mut tx = shop.t.worker.tenant_tx(&shop.a, "test").await.unwrap();
-            let outcome = ferrum_payments::refund_answer(&mut tx, due.refund, answer)
-                .await
-                .unwrap();
-            ferrum_orders::react(&mut tx, &shop.vault, outcome.as_slice())
-                .await
-                .unwrap();
-            tx.commit().await.unwrap();
-        }
+        send_refunds(&shop).await;
     }
     let end = shop.look(order).await;
     assert_eq!(end["payment_state"], "refunded");
@@ -827,6 +838,7 @@ async fn the_desk_sends_takes_back_and_refunds() {
         .await
         .ok();
     assert_eq!(closed["state"], "refunded");
+    send_refunds(&shop).await;
     let end = shop.look(order).await;
     assert_eq!(end["refunded"], inr(100_000));
     assert_eq!(end["payment_state"], "partly_refunded");
@@ -921,12 +933,61 @@ async fn a_full_plan_takes_no_more_orders() {
     assert_eq!(shop.count("SELECT count(*) FROM orders.head").await, 1);
 }
 
+/// The state decides which tax the invoice shows, so a buyer cannot choose freely.
+#[tokio::test]
+async fn a_state_that_cannot_be_right_is_refused() {
+    let shop = Shop::new(5).await;
+    let cookie = shop.cart(1).await;
+    for state in ["29", "28", "99"] {
+        let mut body = request("test", 100_000 + DELIVERY);
+        body["shipping"]["state_code"] = json!(state);
+        let reply = shop
+            .checkout(&cookie, &Uuid::now_v7().to_string(), &body)
+            .await;
+        reply.is(422, "invalid_body");
+        assert!(reply.body["detail"].to_string().contains("state_code"));
+    }
+    assert_eq!(shop.count("SELECT count(*) FROM orders.head").await, 0);
+}
+
+/// Money on delivery is recorded by hand, so a stolen session must not do it.
+#[tokio::test]
+async fn staff_record_money_only_after_a_fresh_sign_in() {
+    let shop = Shop::new(5).await;
+    let order = shop.order("cod").await["order"].clone();
+    let at = format!(
+        "/v1/orders/{}/payment-received",
+        order["id"].as_str().unwrap()
+    );
+    let cookie = shop.staff_cookie(&PERMISSIONS).await;
+    shop.sign_ins_are_fresh(false).await;
+    shop.visit(&cookie, "POST", &at, &Value::Null)
+        .await
+        .is(403, "fresh_sign_in_required");
+    assert_eq!(shop.look(&order).await["payment_state"], "pending");
+    shop.sign_ins_are_fresh(true).await;
+    let after = shop.visit(&cookie, "POST", &at, &Value::Null).await.ok();
+    assert_eq!(after["payment_state"], "paid");
+}
+
 #[tokio::test]
 async fn staff_refund_only_after_a_fresh_sign_in() {
     let shop = Shop::new(5).await;
     let order = shop.paid().await;
     let at = format!("/v1/orders/{}/refunds", order["id"].as_str().unwrap());
     let body = json!({ "amount": inr(500), "reason": "A dent", "restock": false });
+    let key = shop.t.owner.create_key(shop.a.tenant(), &PERMISSIONS);
+    let key = key.await.unwrap();
+    for amount in [
+        json!({ "amount": 500, "currency": "USD" }),
+        inr(0),
+        inr(-1),
+        inr(i64::MAX),
+    ] {
+        let wrong = json!({ "amount": amount, "reason": "A dent", "restock": false });
+        let refused = shop.with_key(&key, "POST", &at, &wrong).await;
+        assert!(refused.status.is_client_error(), "{amount}");
+    }
     let cookie = shop.staff_cookie(&PERMISSIONS).await;
     let mut tx = shop.t.owner.tenant_tx(&shop.a, "test").await.unwrap();
     sqlx::query("UPDATE identity.staff_session SET fresh_until = now() - interval '1 minute'")
@@ -939,6 +1000,11 @@ async fn staff_refund_only_after_a_fresh_sign_in() {
         .is(403, "fresh_sign_in_required");
     let fresh = shop.staff_cookie(&PERMISSIONS).await;
     let after = shop.visit(&fresh, "POST", &at, &body).await.ok();
+    // The gateway returns the money later, when the worker asks it to.
+    assert_eq!(after["refunded"], inr(0));
+    send_refunds(&shop).await;
+    let one = format!("/v1/orders/{}", order["id"].as_str().unwrap());
+    let after = shop.visit(&fresh, "GET", &one, &Value::Null).await.ok();
     assert_eq!(after["refunded"], inr(500));
     // Staff read a name in the list of events, and the buyer does not.
     assert!(after["events"].to_string().contains("meera"));
@@ -1079,6 +1145,31 @@ async fn product_and_category_pages_exist() {
     assert!(page("/sitemap.xml").await.1.contains("/p/shirt"));
 }
 
+/// T16: naming an address opens nothing that belongs to it.
+#[tokio::test]
+async fn a_claimed_address_brings_no_orders() {
+    let shop = Shop::new(5).await;
+    let placed = shop.paid().await;
+    let mallory = shop.claimant("asha@example.test").await;
+    let see = async |cookie: &str, path: &str| {
+        let reply = shop.visit(cookie, "GET", path, &Value::Null).await;
+        reply.ok()
+    };
+    assert_eq!(see(&mallory, "/shop/me/orders").await["items"], json!([]));
+    assert_eq!(see(&mallory, "/shop/me/export").await["orders"], json!([]));
+    // Erasing the account leaves the order alone too.
+    let gone = shop
+        .visit(&mallory, "DELETE", "/shop/me", &Value::Null)
+        .await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+
+    // Whoever shows that the address is theirs gets the order.
+    shop.claimant("asha@example.test").await;
+    let asha = shop.customer_cookie("asha@example.test").await;
+    let theirs = see(&asha, "/shop/me/orders").await;
+    assert_eq!(theirs["items"][0]["id"], placed["id"]);
+}
+
 /// Another site shows the cart with a token of this shop. Only the cart's cookie
 /// passes, in a form that browsers accept there.
 #[tokio::test]
@@ -1123,4 +1214,25 @@ async fn an_embedded_cart_has_its_own_cookie() {
         .await
         .ok();
     assert_eq!(theirs["lines"], json!([]));
+}
+
+/// The worker's part of a refund: asks the gateway, and tells the order.
+async fn send_refunds(shop: &Shop) {
+    let own = shop.vault.tenant(shop.a.tenant());
+    let mut tx = shop.t.worker.tenant_tx(&shop.a, "test").await.unwrap();
+    let due = ferrum_payments::due_refunds(&mut tx, &own, 10)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    for due in due {
+        let answer = shop.fake.gateways.refund(&due).await;
+        let mut tx = shop.t.worker.tenant_tx(&shop.a, "test").await.unwrap();
+        let outcome = ferrum_payments::refund_answer(&mut tx, due.refund, answer)
+            .await
+            .unwrap();
+        ferrum_orders::react(&mut tx, &shop.vault, outcome.as_slice())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
 }

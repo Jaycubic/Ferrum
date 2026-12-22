@@ -71,7 +71,7 @@ pub async fn sign_in(
     let id = match known {
         Some(id) => id,
         None if trusts_email(tx).await? => {
-            let id = customer::proven(tx, vault, claim.email).await?;
+            let id = customer::find_or_create(tx, vault, claim.email, "").await?;
             link(tx, &subject, id, true).await?;
             id
         }
@@ -82,7 +82,7 @@ pub async fn sign_in(
             if !customer::redeem(tx, &keys, claim.email, code).await? {
                 return Ok(HostSignIn::WrongCode);
             }
-            let id = customer::proven(tx, vault, claim.email).await?;
+            let id = customer::find_or_create(tx, vault, claim.email, "").await?;
             link(tx, &subject, id, true).await?;
             id
         }

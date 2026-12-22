@@ -10,6 +10,23 @@ export const STATES: readonly [string, string][] = [
 ];
 export const stateName = (code: string): string => STATES.find(([c]) => c === code)?.[1] ?? code;
 export const isPincode = (text: string): boolean => /^[1-9]\d{5}$/.test(text);
+/** The first three digits of each state's pincodes: the same list as crates/ferrum-kernel/src/place.rs. Change both together. */
+const PINCODES: Record<string, [number, number][]> = {
+  "01": [[180, 194]], "02": [[171, 177]], "03": [[140, 160]], "04": [[160, 160]], "05": [[244, 263]], "06": [[121, 136]],
+  "07": [[110, 110]], "08": [[301, 345]], "09": [[201, 285]], "10": [[800, 855]], "11": [[737, 737]], "12": [[790, 792]],
+  "13": [[797, 798]], "14": [[795, 795]], "15": [[796, 796]], "16": [[799, 799]], "17": [[793, 794]], "18": [[781, 788]],
+  "19": [[700, 743]], "20": [[813, 835]], "21": [[751, 770]], "22": [[490, 497]], "23": [[450, 488]], "24": [[360, 396]],
+  "26": [[362, 362], [396, 396]], "27": [[400, 445]], "29": [[560, 591]], "30": [[403, 403]], "31": [[682, 682]], "32": [[670, 695]],
+  "33": [[600, 643]], "34": [[533, 533], [605, 605], [607, 607], [609, 609], [673, 673]], "35": [[744, 744]], "36": [[500, 509]], "37": [[500, 535]], "38": [[194, 194]],
+};
+/** False only when the pincode is certainly in another state. The state decides the tax on the invoice, so the server refuses such an address. */
+export function stateFits(state: string, pincode: string): boolean {
+  const start = Number(pincode.slice(0, 3)), has = (ranges: [number, number][] = []) => ranges.some(([a, b]) => a <= start && start <= b);
+  return has(PINCODES[state]) || !Object.values(PINCODES).some(has);
+}
+/** What to say at both fields, or false when the two belong together or one is still missing. */
+export const misplaced = (state: string, pincode: string): string | false =>
+  state !== "" && isPincode(pincode) && !stateFits(state, pincode) && `${pincode} is not in ${stateName(state)}. Correct the pincode or the state.`;
 export const isPhone = (text: string): boolean => /^(?:\+?91)?[6-9]\d{9}$/.test(text.replace(/[\s-]/g, ""));
 export const isEmail = (text: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
 

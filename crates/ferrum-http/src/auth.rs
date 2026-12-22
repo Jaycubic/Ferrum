@@ -82,14 +82,26 @@ impl Auth {
         }
     }
 
-    /// The same for what a stolen session must not do, such as refunds, exports and
-    /// making keys: staff must have shown their password in the last ten minutes. A
+    /// The same for what a stolen session must not do, such as refunds, exports,
+    /// making keys and new code: staff must have shown their password in the last ten minutes. A
     /// key has no password, so its permission is enough.
     pub fn require_fresh(&self, permission: &str) -> Result<&TenantScope, Problem> {
         let scope = self.require(permission)?;
         match self.who {
             Who::Staff { fresh: false, .. } => Err(Problem::fresh_required()),
             _ => Ok(scope),
+        }
+    }
+
+    /// For what only another server may ask, such as signing in its users. Staff are
+    /// refused whatever they may do, or one of them could act as any customer.
+    pub fn require_key(&self, permission: &str) -> Result<&TenantScope, Problem> {
+        match self.who {
+            Who::Key(_) => self.require(permission),
+            Who::Staff { .. } => Err(Problem::not_allowed(
+                "key_required",
+                "Only an API key may do this, not a signed-in person.",
+            )),
         }
     }
 

@@ -224,7 +224,8 @@ pub async fn get_origins(State(db): State<Db>, auth: Auth) -> Result<Json<Embedd
     Ok(Json(Embedding { origins }))
 }
 
-/// Replaces the list. Tokens for a site that is no longer in it stop working.
+/// Replaces the list. Tokens for a site that is no longer in it stop working. Staff
+/// need a sign-in of the last ten minutes.
 #[utoipa::path(put, path = "/v1/settings/embedding", tag = "embedding",
     request_body = Embedding,
     params(("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
@@ -241,7 +242,7 @@ pub async fn put_origins(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
     const OP: &str = "settings.embedding.put";
-    let scope = auth.require(SETTINGS_WRITE)?;
+    let scope = auth.require_fresh(SETTINGS_WRITE)?;
     let key = idempotency_key(&headers)?;
     let body = read(body)?;
     let wanted = parse::<Embedding>(&body)?.origins;
@@ -335,7 +336,8 @@ pub struct NewHostSession {
 }
 
 /// Exchanges what the host's server says about its user for a token that signs the
-/// user in as a customer, for 10 minutes. The token is sealed, not stored.
+/// user in as a customer, for 10 minutes. The token is sealed, not stored. Only for
+/// API keys: a signed-in member of staff gets 403 `key_required`.
 #[utoipa::path(post, path = "/v1/host-sessions", tag = "embedding",
     request_body = NewHostSession,
     responses(
@@ -349,7 +351,7 @@ pub async fn new_host_session(
     auth: Auth,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<Token>), Problem> {
-    let scope = auth.require(CUSTOMERS_WRITE)?;
+    let scope = auth.require_key(CUSTOMERS_WRITE)?;
     let new: NewHostSession = parse(&read(body)?)?;
     let now = OffsetDateTime::now_utc();
     // `POST /shop/session/host` finds the customer when the token is used.

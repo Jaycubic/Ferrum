@@ -58,7 +58,7 @@ pub async fn list(
     Ok(Json(crate::payments::page(found, limit, cursor, |one| one)))
 }
 
-/// Opens an account for a business.
+/// Opens an account for a business. Staff need a fresh sign-in, because it sets credit.
 #[utoipa::path(post, path = "/v1/organisations", tag = "trade",
     request_body = OrganisationInput,
     params(("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
@@ -75,7 +75,7 @@ pub async fn create(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
     const OP: &str = "trade.create";
-    let scope = auth.require(TRADE_WRITE)?;
+    let scope = auth.require_fresh(TRADE_WRITE)?;
     let key = idempotency_key(&headers)?;
     let body = read(body)?;
     let input: OrganisationInput = parse(&body)?;
@@ -110,6 +110,7 @@ pub async fn one(
 }
 
 /// Changes the contract: prices, credit, terms, and whether the account is open.
+/// Staff need a fresh sign-in, because credit is money.
 #[utoipa::path(put, path = "/v1/organisations/{id}", tag = "trade",
     request_body = OrganisationInput,
     params(("id" = Uuid, Path), ("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
@@ -127,7 +128,7 @@ pub async fn update(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
     const OP: &str = "trade.update";
-    let scope = auth.require(TRADE_WRITE)?;
+    let scope = auth.require_fresh(TRADE_WRITE)?;
     let id = ids(path)?;
     let key = idempotency_key(&headers)?;
     let body = read(body)?;
@@ -304,6 +305,7 @@ pub async fn reverse(
 
 /// Records a transfer towards everything the organisation owes. A transfer for one
 /// order is recorded with `POST /v1/orders/{id}/payment-received` instead.
+/// Staff need a fresh sign-in.
 #[utoipa::path(post, path = "/v1/organisations/{id}/payments", tag = "trade",
     request_body = CreditReceived,
     params(("id" = Uuid, Path), ("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
@@ -321,7 +323,7 @@ pub async fn receive(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
     const OP: &str = "trade.receive";
-    let scope = auth.require(TRADE_WRITE)?;
+    let scope = auth.require_fresh(TRADE_WRITE)?;
     let id = ids(path)?;
     let key = idempotency_key(&headers)?;
     let body = read(body)?;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Address } from "@ferrum/client";
-import { isPhone, isPincode, stateName, STATES } from "../lib/india";
+import { isPhone, isPincode, misplaced, stateName, STATES } from "../lib/india";
 import { SelectField, TextField, ui, type Form } from "./kit";
 
 export type AddressForm = Record<keyof Address, string>;
@@ -14,8 +14,8 @@ export const checkAddress = (f: AddressForm) => ({
   phone: !isPhone(f.phone) && "Type a 10-digit mobile number. The courier calls it.",
   line1: !f.line1.trim() && "Type the house and street.",
   city: !f.city.trim() && "Type the city or town.",
-  state_code: !f.state_code && "Choose a state.",
-  pincode: !isPincode(f.pincode.trim()) && "A pincode has 6 digits.",
+  state_code: !f.state_code ? "Choose a state." : misplaced(f.state_code, f.pincode.trim()),
+  pincode: !isPincode(f.pincode.trim()) ? "A pincode has 6 digits." : misplaced(f.state_code, f.pincode.trim()),
 });
 export function AddressFields<T extends AddressForm>({ form, section = "shipping" }: { form: Form<T>; section?: "shipping" | "billing" }) {
   const on = (name: keyof AddressForm) => form.bind(name as keyof T & string), auto = (token: string) => `${section} ${token}`;

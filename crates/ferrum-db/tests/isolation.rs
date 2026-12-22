@@ -101,6 +101,7 @@ async fn the_app_cannot_read_the_directory() {
         "SELECT count(*) FROM directory.api_key",
         "SELECT count(*) FROM directory.tenant",
         "SELECT count(*) FROM directory.active_tenants()",
+        "SELECT count(*) FROM directory.suspended_tenants()",
     ] {
         let error = sqlx::query(sql).execute(t.db.pool()).await.unwrap_err();
         assert_eq!(sqlstate(&error), "42501", "{sql}");
@@ -148,6 +149,8 @@ async fn revoked_and_unknown_keys_resolve_to_none() {
         .unwrap();
     assert!(t.db.resolve_key(&suspended).await.unwrap().is_none());
     assert!(t.worker.active_tenants().await.unwrap().is_empty());
+    let shut = t.worker.suspended_tenants().await.unwrap();
+    assert_eq!((shut.len(), shut[0].tenant()), (1, a.tenant()));
 
     for unknown in ["", "fe_", "fe_nonsense", &format!("fe_{}", "A".repeat(43))] {
         assert!(t.db.resolve_key(unknown).await.unwrap().is_none());

@@ -37,8 +37,10 @@ A shop's own host needs a TXT record that proves who owns the name. The console 
 | State | Shoppers | API keys | Staff | Jobs |
 |---|---|---|---|---|
 | `active` | yes | yes | yes | yes |
-| `suspended` | no | no | no | no |
+| `suspended` | no | no | no | only payments, refunds and unpaid orders |
 | `closing` | no | no | yes, to take their data | yes |
+
+A suspended shop still hears the payment gateway, so that its buyers' payments and refunds are finished. Mail, webhooks and exports wait until it is open again.
 
 ## Plans
 

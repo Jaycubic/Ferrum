@@ -94,6 +94,9 @@ pub enum TradeError {
     OverLimit,
     #[error("the organisation would have no admin any more")]
     LastAdmin,
+    /// A host said it, and nobody has shown it. Staff would take it for the truth.
+    #[error("the email address of this account is not confirmed")]
+    AddressNotProven,
     #[error("this person already belongs to the organisation")]
     AlreadyMember,
     /// Says no more, or it would tell whom somebody else buys for.

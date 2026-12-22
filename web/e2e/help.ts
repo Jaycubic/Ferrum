@@ -39,3 +39,9 @@ export const signInToDesk = async (page: Page, email = "asha@example.test") => {
   }
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Sign in");
 };
+/** What every sensitive action asks for when the sign-in is old. The action then goes on by itself. */
+export const confirmItIsYou = async (page: Page) => {
+  const ask = page.getByRole("dialog", { name: "Confirm it is you" });
+  await ask.getByLabel("Password").fill("ferrum-demo"); await ask.getByLabel(/Code/).fill("123456"); await ask.getByRole("button", { name: "Confirm" }).click();
+  await expect(ask).toHaveCount(0);
+};

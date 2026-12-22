@@ -306,7 +306,7 @@ pub async fn mine(
     let limit = limit(asked.limit)?;
     let vault = &state.vault;
     let mut tx = state.db.tenant_tx(&who.scope, "shop.my_orders").await?;
-    // Signing in proved that the address is theirs.
+    // Orders from before the account, if signing in proved that the address is theirs.
     let me = customer::get(&mut tx, vault, who.id).await?;
     ferrum_orders::adopt(&mut tx, vault, who.id, &Email::parse(&me.email)?).await?;
     let filter = Filter {

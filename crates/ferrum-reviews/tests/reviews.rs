@@ -53,7 +53,15 @@ async fn decide(
 ) -> Result<FullReview, ReviewError> {
     let mut tx = t.db.tenant_tx(scope, "test").await?;
     let vault = vault();
-    let done = ferrum_reviews::decide(&mut tx, &vault, id, decision, None, "staff:0194d5e6-7a00-7000-8000-000000000001").await?;
+    let done = ferrum_reviews::decide(
+        &mut tx,
+        &vault,
+        id,
+        decision,
+        None,
+        "staff:0194d5e6-7a00-7000-8000-000000000001",
+    )
+    .await?;
     tx.commit().await?;
     Ok(done)
 }

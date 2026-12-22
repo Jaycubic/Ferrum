@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, signInToDesk, sound, test } from "./help";
+import { confirmItIsYou, expect, signInToDesk, sound, test } from "./help";
 
 test("every desk screen is accessible and fits the screen", async ({ page }) => {
   test.setTimeout(240_000);
@@ -17,15 +17,17 @@ test("staff dispatch an order", async ({ page }) => {
   await page.getByRole("button", { name: /^Dispatch \d+ items/ }).click();
   await expect(page.getByRole("heading", { name: "Parcels" })).toBeVisible();
 });
-test("a refund asks for a fresh sign-in", async ({ page }) => {
+test("a refund asks for a fresh sign-in, and is done only when the worker sent it", async ({ page, isMobile }) => {
   await signInToDesk(page); await page.goto("/desk/orders?state=completed");
-  await page.getByRole("table").getByRole("link").first().click();
+  // The mock remembers what the first project refunded, so the second takes the next order.
+  await page.getByRole("table").getByRole("link").nth(isMobile ? 1 : 0).click();
   await page.getByRole("button", { name: "Refund", exact: true }).click();
   await page.getByLabel("Amount").fill("100"); await page.getByLabel("Reason").fill("Dented lid");
   await page.getByRole("button", { name: "Refund ₹100" }).click();
-  const ask = page.getByRole("dialog", { name: "Confirm it is you" });
-  await ask.getByLabel("Password").fill("ferrum-demo"); await ask.getByLabel(/Code/).fill("123456"); await ask.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByText("Partly refunded").first()).toBeVisible();
+  await confirmItIsYou(page);
+  // The worker sends the money a little later, so the page must not call it refunded yet.
+  await expect(page.getByText("Refund on its way", { exact: true })).toBeVisible(); await expect(page.getByText("Partly refunded")).toHaveCount(0); await sound(page);
+  await expect(page.getByText("Partly refunded").first()).toBeVisible(); await expect(page.getByText("Refund on its way", { exact: true })).toHaveCount(0);
 });
 test("people see only what they may open", async ({ page }) => {
   await signInToDesk(page, "packer@example.test");
@@ -54,7 +56,7 @@ test("delivery rules are checked before they are saved", async ({ page, isMobile
 });
 test("a claim without evidence is refused in plain words", async ({ page }) => {
   await signInToDesk(page); await page.goto("/desk/settings/shop");
-  await page.getByLabel("One line about the shop").fill("Now 50% off"); await page.getByRole("button", { name: "Save settings" }).click();
+  await page.getByLabel("One line about the shop").fill("Now 50% off"); await page.getByRole("button", { name: "Save settings" }).click(); await confirmItIsYou(page);
   await expect(page.getByText("Reword one text, then save again.")).toBeVisible(); await expect(page.getByText(/The line about the shop says/)).toBeVisible(); await sound(page);
 });
 test("payment keys need a fresh sign-in and are not shown again", async ({ page, isMobile }) => {
@@ -65,8 +67,7 @@ test("payment keys need a fresh sign-in and are not shown again", async ({ page,
   if (await change.isVisible()) await change.click();
   await page.getByLabel("Key ID").fill(key); await page.getByLabel("Key secret").fill("example-only"); await page.getByLabel("Webhook secret").fill("example-only-sixteen"); await sound(page);
   await page.getByRole("button", { name: "Save payment settings" }).click();
-  const ask = page.getByRole("dialog", { name: "Confirm it is you" });
-  await ask.getByLabel("Password").fill("ferrum-demo"); await ask.getByLabel(/Code/).fill("123456"); await ask.getByRole("button", { name: "Confirm" }).click();
+  await confirmItIsYou(page);
   await expect(page.getByText(key)).toBeVisible(); await expect(page.getByLabel("Key secret")).toHaveCount(0);
 });
 test("the dialogs of settings are accessible", async ({ page }) => {
@@ -75,7 +76,7 @@ test("the dialogs of settings are accessible", async ({ page }) => {
   await expect(page.getByRole("dialog").getByText("Test", { exact: true }).first()).toBeVisible(); await expect(page.getByRole("dialog").getByText("Waiting")).toHaveCount(0); await sound(page);
   await page.goto("/desk/settings/extensions"); await page.getByRole("button", { name: "Try" }).first().click(); await sound(page);
   await page.getByRole("dialog").getByLabel("Product").selectOption({ index: 1 }); await page.getByRole("button", { name: "Run it" }).click(); await expect(page.getByText(/It answered/)).toBeVisible();
-  await page.goto("/desk/settings/extensions"); await sound(page); await page.getByLabel(/^If .* fails$/).selectOption("allow"); await expect(page.getByText(/fails, the order is taken/)).toBeVisible();
+  await page.goto("/desk/settings/extensions"); await sound(page); await page.getByLabel(/^If .* fails$/).selectOption("allow"); await confirmItIsYou(page); await expect(page.getByText(/fails, the order is taken/)).toBeVisible();
 });
 test("staff add a note and record goods that came back", async ({ page }) => {
   await signInToDesk(page); await page.goto("/desk/orders?state=completed");
@@ -86,12 +87,43 @@ test("staff add a note and record goods that came back", async ({ page }) => {
   const box = page.getByRole("dialog"); await box.getByRole("button", { name: /^(More|Add|One more)/ }).first().click();
   await box.getByLabel("Reason").fill("Sent back by post"); await sound(page); await box.getByRole("button", { name: "Record return" }).click();
   await expect(page.getByRole("heading", { name: "Returns", exact: true })).toBeVisible();
+  // One step after the other, and the choice about the stock comes when the goods arrive.
+  await page.getByRole("button", { name: "Approve", exact: true }).last().click();
+  await page.getByRole("button", { name: "It arrived" }).last().click();
+  await expect(box.getByLabel("Put the items back in stock")).toBeChecked(); await sound(page);
+  await box.getByLabel("Put the items back in stock").uncheck(); await box.getByRole("button", { name: "It arrived" }).click();
+  await expect(page.getByText("Return arrived, not fit for sale").first()).toBeVisible();
+});
+test("orders are found by day and by the start of their number", async ({ page }) => {
+  await signInToDesk(page); await page.goto("/desk/orders");
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }), first = page.getByRole("table").getByRole("link").first();
+  await expect(first).toBeVisible(); const number = await first.innerText();
+  await page.getByLabel("From").fill(day.format(new Date(Date.now() - 7 * 86_400_000))); await page.getByLabel("To", { exact: true }).fill(day.format(new Date()));
+  await expect(page).toHaveURL(/from=.*to=/); await expect(first).toBeVisible();
+  await page.getByLabel("Find an order").fill(number); await expect(page.getByRole("table").getByRole("link")).toHaveCount(1); await expect(first).toHaveText(number);
+});
+test("a new shop is led to its legal details before anything can be saved", async ({ page }) => {
+  // The mock's shop is set up already, so only this page sees it as new, and what it saves goes no further.
+  let saved: { legal?: Record<string, unknown> } = {};
+  await page.route("**/v1/settings/shop", async (route) => {
+    if (route.request().method() !== "GET") { saved = route.request().postDataJSON() as typeof saved; await route.fulfill({ json: saved }); return; }
+    const answer = await route.fetch(), body = await answer.json() as Record<string, unknown>;
+    await route.fulfill({ response: answer, json: { ...body, legal: { business_name: "", address: "", gstin: null, support_email: "", support_phone: "", grievance_officer: "" } } });
+  });
+  await signInToDesk(page); await page.goto("/desk");
+  await page.getByRole("link", { name: "Fill in the legal details" }).click();
+  await expect(page.getByText("Fill in the legal details first.")).toBeVisible(); await expect(page.getByLabel("Registered name")).toBeFocused(); await sound(page);
+  await page.getByLabel("Registered name").fill("Lohar Kitchen Private Limited"); await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByLabel("Address", { exact: true })).toBeFocused(); await expect(page.getByText("Type the address of the business.")).toBeVisible(); await sound(page);
+  await page.getByLabel("Address", { exact: true }).fill("Unit 4, Example Industrial Estate, Pune"); await page.getByLabel("Support email").fill("help@lohar.example.test");
+  await page.getByLabel("Support phone").fill("020 5550 0142"); await page.getByLabel("Grievance officer").fill("Grievance desk ");
+  await page.getByRole("button", { name: "Save settings" }).click(); await expect(page.getByText("Settings saved. Shoppers see them now.")).toBeVisible();
+  expect(saved.legal?.["grievance_officer"]).toBe("Grievance desk"); await expect(page.getByText("Fill in the legal details first.")).toHaveCount(0);
 });
 test("the shop's data comes as one file, after a fresh sign-in", async ({ page }) => {
   await signInToDesk(page); await page.goto("/desk/settings/data"); await expect(page.getByRole("heading", { level: 1, name: "Take your data" })).toBeVisible(); await sound(page);
   await page.getByRole("button", { name: "Make a new file" }).click();
-  const ask = page.getByRole("dialog", { name: "Confirm it is you" });
-  await ask.getByLabel("Password").fill("ferrum-demo"); await ask.getByLabel(/Code/).fill("123456"); await ask.getByRole("button", { name: "Confirm" }).click();
+  await confirmItIsYou(page);
   await page.getByRole("button", { name: "Download", exact: true }).first().click({ timeout: 20_000 }); await sound(page);
   const file = page.waitForEvent("download"); await page.getByRole("dialog").getByRole("button", { name: "Download", exact: true }).click();
   expect((await file).suggestedFilename()).toMatch(/^shop-data-.*\.ndjson$/);
@@ -113,7 +145,7 @@ test("a transfer counts once, and a mistyped one is taken back with a reason", a
     await page.getByRole("dialog").getByLabel("Amount received").fill("100"); await page.getByRole("dialog").getByLabel("Bank reference").fill(typed);
     await page.getByRole("dialog").getByRole("button", { name: "Record payment" }).click();
   };
-  await record(reference); await expect(page.getByRole("dialog")).toHaveCount(0);
+  await record(reference); await confirmItIsYou(page); await expect(page.getByRole("dialog")).toHaveCount(0);
   // Spaces and small letters do not make another transfer.
   await record(reference.toLowerCase().replace(" ", ""));
   await expect(page.getByRole("dialog").getByText(/is recorded already/)).toBeVisible(); await sound(page);
@@ -121,8 +153,6 @@ test("a transfer counts once, and a mistyped one is taken back with a reason", a
   await page.getByRole("button", { name: `Take back the payment ${reference}`, exact: true }).click();
   await page.getByLabel("What was wrong?").fill("Wrong amount"); await sound(page);
   await page.getByRole("button", { name: "Take back payment", exact: true }).click();
-  const confirm = page.getByRole("dialog", { name: "Confirm it is you" });
-  await confirm.getByLabel("Password").fill("ferrum-demo"); await confirm.getByLabel("Code from your authenticator app").fill("123456"); await confirm.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText(/You: Wrong amount/).first()).toBeVisible();
 });
 test("staff choose the products that a supplier sends", async ({ page }) => {
@@ -136,4 +166,29 @@ test("staff choose the products that a supplier sends", async ({ page }) => {
 test("a report asks for at most 366 days", async ({ page }) => {
   await signInToDesk(page); await page.goto("/desk/reports/sales?from=2024-01-01&to=2026-01-01");
   await expect(page.getByText("Choose at most 366 days.")).toBeVisible(); await sound(page);
+});
+test("money, access and personal data ask who you are, and then go on by themselves", async ({ page, isMobile }) => {
+  test.setTimeout(120_000);
+  // A confirmation counts for ten minutes, so each action gets a sign-in of its own.
+  const again = async (path: string) => { await page.context().clearCookies(); await signInToDesk(page); await page.goto(`/desk${path}`); };
+  const site = `https://${isMobile ? "phone" : "desktop"}.example.test`;
+  await again("/settings/embedding"); await page.getByLabel("Add a website").fill(site); await page.getByRole("button", { name: "Add website" }).click();
+  await confirmItIsYou(page); await expect(page.getByText(site, { exact: true })).toBeVisible();
+  await again("/settings/extensions"); await page.getByRole("button", { name: "Upload" }).click();
+  const upload = page.getByRole("dialog"); await upload.getByLabel("Name").fill(`Rule ${isMobile ? "two" : "one"}`); await upload.getByLabel("File").setInputFiles({ name: "rule.wasm", mimeType: "application/wasm", buffer: Buffer.from([0, 97, 115, 109]) });
+  await upload.getByRole("button", { name: "Upload" }).click(); await confirmItIsYou(page); await expect(page.getByText("Uploaded. Try it, then switch it on.")).toBeVisible();
+  await again("/trade"); await page.getByRole("link", { name: "Hotel Sahyadri" }).click(); await page.getByRole("button", { name: "Change terms" }).click();
+  await page.getByLabel("Credit limit").fill(isMobile ? "600000" : "550000"); await page.getByRole("button", { name: "Save account" }).click();
+  await confirmItIsYou(page); await expect(page.getByText("Account saved.")).toBeVisible();
+  await again("/customers"); await page.getByRole("link", { name: isMobile ? "Dev M." : "Farah K." }).click();
+  await page.getByRole("button", { name: "Erase personal data" }).click(); await page.getByRole("dialog").getByRole("button", { name: "Erase personal data" }).click();
+  await confirmItIsYou(page); await expect(page.getByText("Personal data erased.")).toBeVisible();
+});
+test("cash from the courier is recorded after a fresh sign-in", async ({ page }) => {
+  // Each project records another order: the first one is paid afterwards.
+  await signInToDesk(page); await page.goto("/desk/orders?state=fulfilling");
+  const owed = page.locator("tr").filter({ hasText: "Not paid yet" }).first();
+  await owed.getByRole("link").click(); await page.getByRole("button", { name: "Record payment" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Record ₹/ }).click(); await confirmItIsYou(page);
+  await expect(page.getByText("Payment recorded.")).toBeVisible(); await expect(page.getByRole("button", { name: "Record payment" })).toHaveCount(0);
 });

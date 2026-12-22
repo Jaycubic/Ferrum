@@ -20,7 +20,7 @@ export default function ProductPage() {
   const { slug = "" } = useParams(), product = useGet(shop.product(slug), { stale: 20_000 });
   return <Load of={product} bones={<ProductBones />} gone={(error) => isStatus(error, 404) ? <Lost /> : <main className={s.wrap}><Failure error={error} retry={() => void product.refetch()} /></main>}>{(p) => <Product key={p.id} of={p} />}</Load>;
 }
-const ProductBones = () => <main className={cx(s.wrap, s.product)} aria-busy="true"><Bone h="30rem" /><div className={ui.stack}><Bone h="2rem" /><Bone w="60%" /><Bone h="8rem" /></div><Bone h="24rem" /></main>;
+const ProductBones = () => <main className={cx(s.wrap, s.product)} aria-busy="true" data-waiting><Bone h="30rem" /><div className={ui.stack}><Bone h="2rem" /><Bone w="60%" /><Bone h="8rem" /></div><Bone h="24rem" /></main>;
 
 function Product({ of: p }: { of: ShopProduct }) {
   useTitle(p.title);

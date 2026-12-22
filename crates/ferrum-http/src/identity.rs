@@ -1427,7 +1427,8 @@ pub async fn get_customer(
     row.map(Json).ok_or_else(Problem::not_found)
 }
 
-/// Forgets a customer who asked the shop to do so.
+/// Forgets a customer who asked the shop to do so. Staff need a sign-in of the last
+/// ten minutes.
 #[utoipa::path(delete, path = "/v1/customers/{id}", tag = "customers",
     params(("id" = Uuid, Path)),
     responses(
@@ -1441,7 +1442,7 @@ pub async fn erase_customer(
     auth: Auth,
     path: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Problem> {
-    let scope = auth.require(CUSTOMERS_WRITE)?;
+    let scope = auth.require_fresh(CUSTOMERS_WRITE)?;
     erase(&state, scope, CustomerId(ids(path)?)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

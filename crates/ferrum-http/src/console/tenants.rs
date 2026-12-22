@@ -121,6 +121,12 @@ async fn invite_owner(
     let mut tx = state.db.tenant_tx(scope, "tenancy.invite_owner").await?;
     let permissions = PERMISSIONS.map(str::to_owned);
     let token = staff::invite_owner(&mut tx, &state.vault, email, &permissions).await?;
+    // A repeat of a request that was cut off may find the owner in charge already. A new
+    // invitation would then be a way for the operator to take the shop. This is
+    // asked last, when an owner who accepts at this moment has to wait or is seen.
+    if staff::anybody_in_charge(&mut tx).await? {
+        return Err(ferrum_tenancy::TenancyError::TooLate.into());
+    }
     let invite = staff::invite_url(&url(state, host), &token);
     if let Some(name) = mail {
         let text = format!(
@@ -142,7 +148,7 @@ async fn invite_owner(
 }
 
 /// Makes a shop and an invitation for its owner. If the answer never came, send the
-/// same request with the same key again.
+/// same request with the same key again within an hour.
 #[utoipa::path(post, path = "/console/tenants", tag = "console",
     request_body = NewTenant,
     params(("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),

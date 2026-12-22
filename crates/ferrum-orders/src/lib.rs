@@ -128,8 +128,8 @@ pub use secret::Secret;
 pub use supply::{Supply, SupplyLine, SupplyState, dispatch_supply, supply};
 pub use trade::{Brief, Reference, brief, last_ordered, references, token_of};
 pub use view::{
-    Audience, Event, Filter, Order, OrderLine, Organisation, Owner, Quantity, Return, ReturnState,
-    Shipment, counts, delivered, details, find, find_by_token, list,
+    Audience, Event, Filter, Order, OrderLine, Organisation, Owner, Quantity, RefusedRefund,
+    Return, ReturnState, Shipment, counts, delivered, details, find, find_by_token, list,
 };
 
 /// Sealed columns that hold a buyer's details or words and no secret, with the purpose

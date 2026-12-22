@@ -3,7 +3,7 @@ import type { Location, StockRow } from "@ferrum/client";
 import * as staff from "@ferrum/client/staff";
 import { useState } from "react";
 import { useGet, useList, useSend } from "../lib/api";
-import { isPincode, stateName, STATES } from "../lib/india";
+import { isPincode, misplaced, stateName, STATES } from "../lib/india";
 import { Icon } from "../ui/icons";
 import { Button, ButtonLink, Check, Dialog, Empty, Failure, ListTable, Load, SelectField, Table, Tag, TextField, ui, useForm, useToast } from "../ui/kit";
 import { Card, Page, work } from "../ui/work";
@@ -36,7 +36,7 @@ export function Places() {
   );
 }
 function EditPlace({ of, onClose }: { of: Location | "new"; onClose: () => void }) {
-  const old = of === "new" ? null : of, say = useToast(), form = useForm({ name: old?.name ?? "", pincode: old?.pincode ?? "", state_code: old?.state_code ?? "", active: old?.active ?? true }, (v) => ({ name: !v.name.trim() && "Give the place a name.", pincode: !isPincode(v.pincode) && "A pincode has 6 digits.", state_code: !v.state_code && "Choose a state." }));
+  const old = of === "new" ? null : of, say = useToast(), form = useForm({ name: old?.name ?? "", pincode: old?.pincode ?? "", state_code: old?.state_code ?? "", active: old?.active ?? true }, (v) => ({ name: !v.name.trim() && "Give the place a name.", pincode: !isPincode(v.pincode) ? "A pincode has 6 digits." : misplaced(v.state_code, v.pincode), state_code: !v.state_code ? "Choose a state." : misplaced(v.state_code, v.pincode) }));
   const options = { refresh: ["/v1/locations"], done: () => { say("Place saved."); onClose(); } }, create = useSend(staff.createLocation, options), save = useSend(staff.saveLocation, options);
   return <Dialog title={old ? "Change place" : "Add a place"} open onClose={onClose}><form className={ui.stack} noValidate onSubmit={form.submit((v) => { const body = { ...v, name: v.name.trim() }; if (old) void save.run(old.id, body); else void create.run(body); })}><TextField label="Name" {...form.bind("name")} /><div className={ui.two}><TextField label="Pincode" inputMode="numeric" maxLength={6} {...form.bind("pincode")} /><SelectField label="State" {...form.bind("state_code")}><option value="">Choose a state</option>{STATES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</SelectField></div><Check label="Send orders from here" checked={form.values.active} onChange={(e) => form.set("active", e.target.checked)} /><Failure error={create.error ?? save.error} /><Button type="submit" look="primary" busy={create.busy || save.busy}>Save place</Button></form></Dialog>;
 }

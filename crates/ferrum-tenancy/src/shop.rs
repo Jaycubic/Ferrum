@@ -281,7 +281,7 @@ pub enum Making {
 }
 
 /// Makes a shop, once for each `key`. If a request was cut off in the middle, its
-/// repeat goes on with the same shop.
+/// repeat goes on with the same shop, for an hour.
 pub async fn start(
     tx: &mut PlatformTx,
     vault: &Vault,
@@ -317,7 +317,7 @@ pub async fn start(
                 .map_err(|_| ferrum_vault::VaultError::CannotOpen.into());
         }
         let scope = tx.unfinished_tenant(tenant).await?;
-        return scope.map(Making::Open).ok_or(TenancyError::Unknown);
+        return scope.map(Making::Open).ok_or(TenancyError::TooLate);
     }
     let scope = make(tx, Some(who), new, names).await?;
     sqlx::query(

@@ -441,3 +441,25 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
     SELECT t.id FROM directory.tenant AS t WHERE t.state IN ('active', 'closing')
 $$;
+
+-- The money of a shop's buyers does not stop with the shop: for a suspended one the
+-- worker still finishes payments and refunds, and nothing else.
+CREATE FUNCTION directory.suspended_tenants()
+RETURNS SETOF uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+    SELECT t.id FROM directory.tenant AS t WHERE t.state = 'suspended'
+$$;
+REVOKE ALL ON FUNCTION directory.suspended_tenants() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION directory.suspended_tenants() TO ferrum_worker;
+
+-- For the same reason the gateway's messages are heard until the shop is deleted.
+CREATE OR REPLACE FUNCTION directory.resolve_payment_hook(wanted uuid)
+RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+    SELECT h.tenant_id
+    FROM directory.payment_hook AS h
+    WHERE h.tenant_id = wanted
+      AND NOT EXISTS (SELECT FROM tenancy.shop AS s WHERE s.tenant_id = wanted AND s.erasing)
+$$;

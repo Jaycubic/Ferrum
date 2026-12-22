@@ -80,6 +80,16 @@ pub struct Return {
     pub created_at: OffsetDateTime,
 }
 
+/// Money that should have gone back, but the gateway refused. Somebody must ask for the
+/// refund again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct RefusedRefund {
+    /// For the new refund. It is not always the payment that settled the order: a
+    /// buyer who was charged twice has two.
+    pub payment_id: Uuid,
+    pub amount: Money,
+}
+
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct Event {
     #[serde(with = "time::serde::rfc3339")]
@@ -129,6 +139,8 @@ pub struct Order {
     pub organisation: Option<Organisation>,
     pub shipments: Vec<Shipment>,
     pub returns: Vec<Return>,
+    /// Refunds that need attention. For a buyer always empty.
+    pub refused_refunds: Vec<RefusedRefund>,
     pub events: Vec<Event>,
     /// Only in the answer to the buyer who placed it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -171,6 +183,8 @@ pub struct Filter {
     pub q: Option<String>,
     pub from: Option<OffsetDateTime>,
     pub to: Option<OffsetDateTime>,
+    /// Only orders with a refund that the gateway refused and nobody asked for again.
+    pub refused_refunds: bool,
     /// The last order of the page before.
     pub after: Option<Uuid>,
 }
@@ -190,6 +204,12 @@ pub async fn list(
         Some(q) => number = Some(q.to_uppercase()),
         None => {}
     }
+    let only: Option<Vec<Uuid>> = if filter.refused_refunds {
+        let refused = ferrum_payments::unreturned(tx, None).await?;
+        Some(refused.into_iter().map(|one| one.order).collect())
+    } else {
+        None
+    };
     let (customer, organisation) = filter.owner.map_or((None, None), Owner::ids);
     let tenant = tx.tenant().0;
     Ok(sqlx::query_scalar(
@@ -204,6 +224,7 @@ pub async fn list(
            AND ($8::timestamptz IS NULL OR h.placed_at < $8)
            AND ($9::uuid IS NULL OR (h.placed_at, h.order_id) < (
                SELECT placed_at, order_id FROM orders.head WHERE tenant_id = $1 AND order_id = $9))
+           AND ($11::uuid[] IS NULL OR h.order_id = ANY ($11))
          ORDER BY h.placed_at DESC, h.order_id DESC
          LIMIT $10",
     )
@@ -217,6 +238,7 @@ pub async fn list(
     .bind(filter.to)
     .bind(filter.after)
     .bind(limit)
+    .bind(only)
     .fetch_all(tx.conn())
     .await?)
 }
@@ -440,6 +462,15 @@ pub async fn details(
     for (one, order, _) in returns(tx, vault, Which::Of(ids)).await? {
         back.entry(order).or_default().push(one);
     }
+    let mut refused: BTreeMap<Uuid, Vec<RefusedRefund>> = BTreeMap::new();
+    if audience != Audience::Buyer {
+        for one in ferrum_payments::unreturned(tx, Some(ids)).await? {
+            refused.entry(one.order).or_default().push(RefusedRefund {
+                payment_id: one.payment,
+                amount: one.amount,
+            });
+        }
+    }
     let mut events = events(tx, vault, ids, audience).await?;
 
     let own = vault.tenant(tx.tenant());
@@ -514,6 +545,7 @@ pub async fn details(
                     .map(|(id, name)| Organisation { id, name }),
                 shipments: parcels.remove(&id).unwrap_or_default(),
                 returns: back.remove(&id).unwrap_or_default(),
+                refused_refunds: refused.remove(&id).unwrap_or_default(),
                 events: events.remove(&id).unwrap_or_default(),
                 token: None,
                 payment: row.payment_id,

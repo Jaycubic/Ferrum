@@ -134,7 +134,8 @@ async fn remember(tx: &mut TenantTx, order: Uuid, lines: &[Line]) -> Result<(), 
 }
 
 /// Puts sold units back on sale, where they came from: these, or `None` for all that
-/// are not back yet. The table remembers what is back, so nothing comes back twice.
+/// are not back yet. The table remembers what is back, so nothing comes back twice: of
+/// goods that arrive after a refund already put them on sale, none is added.
 pub(crate) async fn put_back(
     tx: &mut TenantTx,
     order: Uuid,
@@ -182,9 +183,6 @@ pub(crate) async fn put_back(
             qty,
         };
         ferrum_stock::receive(tx, line).await?;
-    }
-    if left.is_some_and(|left| left.values().any(|units| *units > 0)) {
-        return Err(OrderError::Broken("more units came back than were sold"));
     }
     Ok(())
 }

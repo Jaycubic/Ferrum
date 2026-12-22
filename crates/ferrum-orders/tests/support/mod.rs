@@ -10,7 +10,7 @@ use ferrum_db::{DbError, TenantScope, TenantTx};
 use ferrum_identity::Address;
 use ferrum_kernel::{Currency, LocationId, Money, Qty, VariantId};
 use ferrum_orders::{Buyer, NewOrder, OrderError, OrderState, PaymentState, Placed, ask, place};
-use ferrum_payments::{Method, Outcome, Settings, ledger};
+use ferrum_payments::{Gateways, Method, Outcome, RefundSeen, RefundStatus, Settings, ledger};
 use ferrum_pricing::{
     PromotionInput, PromotionKind, QuoteLineRequest, Tier, base_list, create_promotion, set_tiers,
 };
@@ -107,7 +107,7 @@ impl Shop {
                 address: "1 Example Road, Mumbai 400001".into(),
                 gstin: Some("27AAPFU0939F1ZV".into()),
                 support_email: "help@example.test".into(),
-                support_phone: "+91 98765 43210".into(),
+                support_phone: "+91 22 5550 0100".into(),
                 grievance_officer: "Grievance Desk, grievance@example.test".into(),
             },
             payment_methods: vec![PaymentMethod::Test, PaymentMethod::Cod],
@@ -297,8 +297,24 @@ impl Shop {
         placed
     }
 
+    /// Like [`Shop::paid`], but the worker has not come yet.
+    pub async fn paid_while_refunds_wait(&self, lines: &[(VariantId, u32)]) -> Placed {
+        let placed = self.place(&self.order(lines, Method::Test)).await.unwrap();
+        let mut tx = self.tx().await;
+        let outcome = ferrum_payments::test_outcome(&mut tx, placed.payment, true)
+            .await
+            .unwrap()
+            .unwrap();
+        ferrum_orders::react(&mut tx, &self.vault, &[outcome])
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        placed
+    }
+
     /// The worker's part: everything that still waits, one outcome at a time.
     pub async fn settle(&self) {
+        self.send_refunds().await;
         for _ in 0..50 {
             let mut tx = self.t.worker.tenant_tx(&self.a, "test").await.unwrap();
             let waiting = ferrum_payments::pending(&mut tx, 1).await.unwrap();
@@ -309,8 +325,50 @@ impl Shop {
                 .await
                 .unwrap();
             tx.commit().await.unwrap();
+            // An outcome may ask for a refund itself: money for a lost order.
+            self.send_refunds().await;
         }
         panic!("an outcome is never handled");
+    }
+
+    /// The payments job: asks the gateway for every refund that is due. What the
+    /// gateway says waits for the orders job.
+    async fn send_refunds(&self) {
+        let own = self.vault.tenant(self.a.tenant());
+        let mut tx = self.t.worker.tenant_tx(&self.a, "test").await.unwrap();
+        let due = ferrum_payments::due_refunds(&mut tx, &own, 100)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        for due in due {
+            let answer = Gateways::default().refund(&due).await;
+            let mut tx = self.t.worker.tenant_tx(&self.a, "test").await.unwrap();
+            ferrum_payments::refund_answer(&mut tx, due.refund, answer)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+    }
+
+    /// The gateway says no to every refund that is due.
+    pub async fn refuse_refunds(&self) {
+        let own = self.vault.tenant(self.a.tenant());
+        let mut tx = self.t.worker.tenant_tx(&self.a, "test").await.unwrap();
+        let due = ferrum_payments::due_refunds(&mut tx, &own, 100)
+            .await
+            .unwrap();
+        assert!(!due.is_empty());
+        for due in due {
+            let answer = Ok(RefundSeen {
+                gateway_refund_id: format!("rfnd_{}", due.refund.simple()),
+                status: RefundStatus::Failed,
+            });
+            ferrum_payments::refund_answer(&mut tx, due.refund, answer)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        self.settle().await;
     }
 
     pub async fn state(&self, order: Uuid) -> (OrderState, PaymentState) {
@@ -363,6 +421,16 @@ impl Shop {
             .collect()
     }
 
+    /// All sales came back. The books keep both sides, so sales and returns are equal
+    /// and every other account is empty.
+    pub async fn nothing_was_sold(&self) {
+        let mut books = self.balances().await;
+        let sales = books.remove("sales").unwrap();
+        let returns = books.remove("returns").unwrap();
+        assert!(sales < 0 && sales + returns == 0, "{sales} {returns}");
+        assert!(books.values().all(|minor| *minor == 0), "{books:?}");
+    }
+
     /// Changes rows as time or an accident would.
     pub async fn owner(&self, sql: &'static str) {
         let mut tx = self.t.owner.tenant_tx(&self.a, "test").await.unwrap();
@@ -386,7 +454,7 @@ impl Shop {
         if units {
             self.owner(
                 "UPDATE stock.hold SET expires_at = now() - interval '1 second'
-                 WHERE state = 'active'",
+                 WHERE state = 'held'",
             )
             .await;
             let mut tx = self.t.worker.tenant_tx(&self.a, "test").await.unwrap();
@@ -453,8 +521,19 @@ impl Shop {
     }
 
     pub async fn refund(&self, order: Uuid, amount: i64, restock: bool) -> Result<(), OrderError> {
+        self.refund_of(order, None, amount, restock).await
+    }
+
+    pub async fn refund_of(
+        &self,
+        order: Uuid,
+        payment: Option<Uuid>,
+        amount: i64,
+        restock: bool,
+    ) -> Result<(), OrderError> {
         let request = ferrum_orders::RefundRequest {
             refund: Uuid::now_v7(),
+            payment,
             amount: inr(amount),
             reason: "A dent".into(),
             restock,

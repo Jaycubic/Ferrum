@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, useGet, useList } from "../lib/api";
 import { ago, date, daysAgo, isoDay, moment, rangeProblem, shortDate } from "../lib/dates";
+import { LEGAL_CHECKS } from "../lib/legal";
 import { percent, sum } from "../lib/money";
 import { hasCode } from "../lib/problem";
 import { Bars, Lanes } from "../ui/chart";
@@ -34,7 +35,7 @@ export function Sales() {
   const days = (label: string, n: number) => <Button key={n} aria-pressed={from === daysAgo(n - 1) && to === isoDay(new Date())} onClick={() => set({ from: daysAgo(n - 1), to: isoDay(new Date()) })}>{label}</Button>;
   return (
     <Page title="Sales">
-      <div className={work.filters}><TextField label="From" type="date" max={to} value={from} onChange={(e) => e.target.value && set({ from: e.target.value })} /><TextField label="To" type="date" value={to} error={wrong} onChange={(e) => e.target.value && set({ to: e.target.value })} /><SelectField label="Show by" value={by} onChange={(e) => set({ by: e.target.value as By })}><option value="day">Day</option><option value="product">Product</option><option value="category">Category</option></SelectField><div className={ui.row} style={{ flex: "none" }}>{days("7 days", 7)}{days("30 days", 30)}{days("90 days", 90)}{days("1 year", 365)}</div></div>
+      <div className={work.filters}><TextField label="From" type="date" max={to} value={from} onChange={(e) => e.target.value && set({ from: e.target.value })} /><TextField label="To" type="date" value={to} error={wrong} onChange={(e) => e.target.value && set({ to: e.target.value })} /><SelectField label="Show by" value={by} onChange={(e) => set({ by: e.target.value as By })}><option value="day">Day</option><option value="product">Product</option><option value="category">Category</option></SelectField><div className={ui.row} style={{ flex: "0 1 auto" }}>{days("7 days", 7)}{days("30 days", 30)}{days("90 days", 90)}{days("1 year", 365)}</div></div>
       {!wrong && <Load of={q}>{(r) => r.rows.some((x) => x.orders > 0 || x.total.amount !== 0) ? (
         <><Card><p><b className={s.figure}><Amount of={r.total} /></b> <span className="soft">from {date(from)} to {date(to)}, with GST, less what you gave back</span></p>{by === "day" ? <Bars label="Sales by day" data={r.rows.map((x) => ({ label: shortDate(x.key), long: date(x.key), value: x.total, note: `${x.orders} orders` }))} height={260} /> : <Lanes data={r.rows.slice(0, 12).map((x) => ({ label: x.label, value: x.total }))} />}</Card>
           <details open={by !== "day"}><summary>The same numbers as a table</summary><Table label="Sales" rows={by === "day" ? [...r.rows].reverse() : r.rows} id={(x) => x.key} columns={[{ head: by === "day" ? "Day" : by === "product" ? "Product" : "Category", cell: (x) => by === "day" ? date(x.key) : x.label }, { head: "Orders", right: true, cell: (x) => x.orders }, { head: "Units", right: true, cell: (x) => x.units }, { head: "Sales", right: true, cell: (x) => <Amount of={x.total} /> }]} /></details></>
@@ -55,7 +56,7 @@ export function Gst() {
 const CHECK: Record<ComplianceCheck["state"], ["ok" | "wait" | "stop", string]> = { ok: ["ok", "In order"], attention: ["wait", "Look at this"], missing: ["stop", "Missing"] };
 export function Compliance() {
   const q = useGet(staff.compliance());
-  return <Page title="Compliance" lead="What Indian rules ask of an online shop. This is a check list, not legal advice."><Load of={q}>{(all) => <ul className={`${ui.panel} ${s.checks}`}>{[...all].sort((a, b) => ["missing", "attention", "ok"].indexOf(a.state) - ["missing", "attention", "ok"].indexOf(b.state)).map((c) => <li key={c.code}><Tag tone={CHECK[c.state][0]}>{CHECK[c.state][1]}</Tag><div><b>{c.title}</b><br /><span className="soft">{c.detail}</span></div>{c.link?.startsWith("/") && !c.link.startsWith("//") ? <Link to={c.link}>Open</Link> : <span />}</li>)}</ul>}</Load></Page>;
+  return <Page title="Compliance" lead="What Indian rules ask of an online shop. This is a check list, not legal advice."><Load of={q}>{(all) => <ul className={`${ui.panel} ${s.checks}`}>{[...all].sort((a, b) => ["missing", "attention", "ok"].indexOf(a.state) - ["missing", "attention", "ok"].indexOf(b.state)).map((c) => <li key={c.code}><Tag tone={CHECK[c.state][0]}>{CHECK[c.state][1]}</Tag><div><b>{c.title}</b><br /><span className="soft">{c.detail}</span></div>{c.link?.startsWith("/") && !c.link.startsWith("//") ? <Link to={LEGAL_CHECKS.includes(c.code) ? `${c.link}#legal` : c.link}>Open</Link> : <span />}</li>)}</ul>}</Load></Page>;
 }
 export function Journal() {
   const list = useList(staff.journal()), seals = useList(staff.seals()), newest = seals.items[0];

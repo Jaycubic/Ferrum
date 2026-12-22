@@ -23,12 +23,15 @@ use crate::attempt::{Arrived, find, lock, settle, signature_is_right};
 use crate::check::note_difference;
 use crate::ledger;
 use crate::outcome::{News, Outcome, announce};
-use crate::refund::{finish, refuse};
+use crate::refund::{finish, refuse, stop_unsent};
 use crate::settings::hook_secret;
 use crate::{PaymentError, derived_id, money};
 
-/// Razorpay repeats a message for a day when it gets no answer. The question to the
-/// gateway covers what is older. See `check.rs`.
+/// Razorpay repeats a message for a day when it gets no answer. The window is longer
+/// on purpose: `check.rs` stops asking a day after a payment began, and nobody asks
+/// about disputes, so what is refused here may be money that nobody learns of. An old
+/// message does no harm, because each counts once: the event ids are kept for longer
+/// than the window, and a gateway's payment is booked once whatever the message.
 const OLDEST: i64 = 3 * 24 * 3600;
 /// Clocks may differ by this much.
 const NEWEST: i64 = 300;
@@ -140,7 +143,7 @@ pub async fn accept(
             None => None,
         },
         "payment.dispute.lost" => match dispute {
-            Some(dispute) => charged_back(tx, &dispute.entity).await?,
+            Some(dispute) => return charged_back(tx, &dispute.entity).await,
             None => None,
         },
         _ => None,
@@ -270,12 +273,9 @@ async fn returned(
 }
 
 /// The buyer's bank took the money back.
-async fn charged_back(
-    tx: &mut TenantTx,
-    dispute: &Dispute,
-) -> Result<Option<Outcome>, PaymentError> {
+async fn charged_back(tx: &mut TenantTx, dispute: &Dispute) -> Result<Vec<Outcome>, PaymentError> {
     let Some(payment) = by_gateway_payment(tx, &dispute.payment_id).await? else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     lock(tx, payment).await?;
     let payment = find(tx, payment).await?;
@@ -284,20 +284,31 @@ async fn charged_back(
     {
         let seen = Some(dispute.amount_deducted);
         note_difference(tx, payment.id, "amount", seen).await?;
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let amount = money(dispute.amount_deducted, &dispute.currency)?;
     let source = derived_id(&["dispute", &dispute.id]);
     if !ledger::charge_back(tx, source, &payment, amount).await? {
-        return Ok(None);
+        return Ok(Vec::new());
     }
+    let tenant = tx.tenant().0;
+    sqlx::query(
+        "UPDATE payments.attempt SET charged_back = LEAST(amount, charged_back + $3)
+         WHERE tenant_id = $1 AND payment_id = $2",
+    )
+    .bind(tenant)
+    .bind(payment.id)
+    .bind(amount.minor())
+    .execute(tx.conn())
+    .await?;
     let data = Data::new()
         .id("payment_id", payment.id)
         .money("amount", amount);
     append(tx, Kind::PaymentCharged, payment.order, data).await?;
-    announce(tx, &payment, News::ChargedBack { amount })
-        .await
-        .map(Some)
+    let mut outcomes = vec![announce(tx, &payment, News::ChargedBack { amount }).await?];
+    let payment = find(tx, payment.id).await?;
+    outcomes.extend(stop_unsent(tx, &payment).await?);
+    Ok(outcomes)
 }
 
 /// Deletes up to `limit` records of messages too old to be accepted again. Returns

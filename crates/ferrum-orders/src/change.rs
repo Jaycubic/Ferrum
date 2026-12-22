@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use ferrum_db::TenantTx;
 use ferrum_journal::{Data, Kind, append};
 use ferrum_kernel::{HoldId, Money, VariantId};
-use ferrum_payments::{Handled, Method, NewRefund, News, Outcome, ledger};
+use ferrum_payments::{Handled, Method, NewRefund, News, Outcome, PaymentError, ledger};
 use ferrum_pricing::PricingError;
 use ferrum_stock::StockError;
 use ferrum_vault::Vault;
@@ -270,7 +270,14 @@ async fn refunded(
     .bind(refund)
     .fetch_all(tx.conn())
     .await?;
-    let returned = if returned.is_empty() && state == OrderState::Cancelled {
+    let last = {
+        let payment = ferrum_payments::find(tx, head.payment_id).await?;
+        let left = payment.amount.checked_sub(payment.charged_back)?;
+        total.minor() >= left.minor() && total.checked_sub(amount)?.minor() < left.minor()
+    };
+    let returned = if returned.is_empty() && state == OrderState::Cancelled && last {
+        // Only the last credit note of a cancelled sale names the units, so that no
+        // unit is on two of them.
         whole(tx, head.order_id).await?
     } else {
         returned
@@ -376,6 +383,14 @@ pub async fn cancel(
                 .await?;
         }
         OrderState::Paid => {
+            // The gateway may take days to return the money. Until then the order looks
+            // paid, but staff closed it already and said what became of the goods.
+            if head.total > 0 {
+                let payment = ferrum_payments::find(tx, head.payment_id).await?;
+                if payment.refund_total == payment.amount {
+                    return Err(OrderError::WrongState("all of its money is being returned"));
+                }
+            }
             ferrum_pricing::release_redemptions(tx, order).await?;
             stock::put_back(tx, order, None).await?;
             let payment = head.payment_state()?;
@@ -466,8 +481,15 @@ pub async fn dispatch(
     }
     if head.total > 0 {
         let payment = ferrum_payments::find(tx, head.payment_id).await?;
-        if payment.refund_total == payment.amount {
-            return Err(OrderError::WrongState("all of its money is being returned"));
+        let paid = payment.state == ferrum_payments::State::Paid;
+        if paid && payment.left()?.minor() == 0 {
+            return Err(OrderError::WrongState(
+                if payment.charged_back.minor() > 0 {
+                    "the buyer's bank took the money back"
+                } else {
+                    "all of its money is being returned"
+                },
+            ));
         }
     }
     let tenant = tx.tenant().0;
@@ -484,6 +506,26 @@ pub async fn dispatch(
     .await?;
     for (variant, units) in &parcel.lines {
         let units = i32::try_from(*units).map_err(|_| OrderError::TooMany(*variant))?;
+        // A refund with `restock` puts units on sale before the gateway answers. If it
+        // refuses, the order is paid again, but its units may be somebody else's.
+        let on_sale: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT FROM orders.line AS l
+                 WHERE l.tenant_id = $1 AND l.order_id = $2 AND l.variant_id = $3
+                   AND l.returned < (
+                       SELECT sum(a.back) FROM orders.allocation AS a
+                       WHERE a.tenant_id = $1 AND a.order_id = $2 AND a.variant_id = $3))",
+        )
+        .bind(tenant)
+        .bind(order)
+        .bind(variant.0)
+        .fetch_one(tx.conn())
+        .await?;
+        if on_sale {
+            return Err(OrderError::WrongState(
+                "its units went back on sale with a refund. Refund the rest of the money",
+            ));
+        }
         let sent = sqlx::query(
             "UPDATE orders.line SET dispatched = dispatched + $4
              WHERE tenant_id = $1 AND order_id = $2 AND variant_id = $3
@@ -624,16 +666,21 @@ pub async fn payment_received(
 pub struct RefundRequest {
     /// Chosen by the caller.
     pub refund: Uuid,
+    /// `None` for the payment that settled the order. Another one is a second charge,
+    /// whose refund the gateway refused.
+    pub payment: Option<Uuid>,
     pub amount: Money,
     pub reason: String,
-    /// Put all units back on sale. Only together with the last of the money.
+    /// Put all units back on sale. Only together with the last of the money. The units
+    /// of a cancelled order are back already, so then this changes nothing.
     pub restock: bool,
     /// The member of staff, for the journal.
     pub staff: Option<Uuid>,
 }
 
 /// Returns part or all of the money. The gateway does it later; the credit note
-/// follows when it has.
+/// follows when it has. If the gateway refuses, call it again, also for an order that
+/// was cancelled.
 pub async fn refund(
     tx: &mut TenantTx,
     vault: &Vault,
@@ -643,6 +690,12 @@ pub async fn refund(
 ) -> Result<(), OrderError> {
     let reason = typed(&request.reason, "`reason` must have 1 to 1,000 characters")?;
     let head = Head::lock(tx, order).await?;
+    if request.amount.currency() != head.currency()? {
+        return Err(OrderError::Invalid("`amount` is in another currency"));
+    }
+    if let Some(payment) = request.payment.filter(|id| *id != head.payment_id) {
+        return refund_second_charge(tx, vault, order, payment, request, &reason, actor).await;
+    }
     let left = refundable(tx, &head).await?;
     if request.restock {
         if left != request.amount {
@@ -651,27 +704,65 @@ pub async fn refund(
                  products, use a return",
             ));
         }
-        stock::put_back(tx, order, None).await?;
+        if head.state()? != OrderState::Cancelled {
+            stock::put_back(tx, order, None).await?;
+        }
     }
     let own = vault.tenant(tx.tenant());
     record(tx, &own, order, What::RefundAsked, actor, Some(&reason)).await?;
     pay_back(tx, vault, &head, request, None).await
 }
 
-/// What can still be refunded, or why nothing can.
-pub(crate) async fn refundable(tx: &mut TenantTx, head: &Head) -> Result<Money, OrderError> {
-    if head.accepted_at.is_none() || head.state()? == OrderState::Cancelled {
-        return Err(OrderError::WrongState("there is nothing to refund"));
+/// A second charge is no part of the sale: no credit note, and no units.
+async fn refund_second_charge(
+    tx: &mut TenantTx,
+    vault: &Vault,
+    order: Uuid,
+    payment: Uuid,
+    request: &RefundRequest,
+    reason: &str,
+    actor: &str,
+) -> Result<(), OrderError> {
+    if request.restock {
+        return Err(OrderError::Invalid(
+            "`restock` does not go with the refund of a second charge",
+        ));
     }
-    if !matches!(
-        head.payment_state()?,
-        PaymentState::Paid | PaymentState::PartlyRefunded
-    ) || head.total == 0
-    {
+    let known = match ferrum_payments::find(tx, payment).await {
+        Err(PaymentError::UnknownPayment) => return Err(OrderError::NotFound),
+        other => other?,
+    };
+    if known.order != order {
+        return Err(OrderError::NotFound);
+    }
+    if known.state != ferrum_payments::State::Paid {
         return Err(OrderError::NotPaid);
     }
+    let own = vault.tenant(tx.tenant());
+    record(tx, &own, order, What::RefundAsked, actor, Some(reason)).await?;
+    send_back(tx, vault, payment, request).await
+}
+
+/// What can still be refunded, or why nothing can. A cancelled order can have money
+/// that the gateway refused to return.
+pub(crate) async fn refundable(tx: &mut TenantTx, head: &Head) -> Result<Money, OrderError> {
+    if head.accepted_at.is_none() && head.state()? != OrderState::Cancelled {
+        return Err(OrderError::WrongState("there is nothing to refund"));
+    }
+    left(tx, head).await?.ok_or(OrderError::NotPaid)
+}
+
+/// What can still be refunded, or `None` if no money came or all of it went back.
+pub(crate) async fn left(tx: &mut TenantTx, head: &Head) -> Result<Option<Money>, OrderError> {
+    let paid = matches!(
+        head.payment_state()?,
+        PaymentState::Paid | PaymentState::PartlyRefunded
+    );
+    if !paid || head.total == 0 {
+        return Ok(None);
+    }
     let payment = ferrum_payments::find(tx, head.payment_id).await?;
-    Ok(payment.amount.checked_sub(payment.refund_total)?)
+    Ok(Some(payment.left()?))
 }
 
 pub(crate) async fn pay_back(
@@ -681,9 +772,7 @@ pub(crate) async fn pay_back(
     request: &RefundRequest,
     returned: Option<Uuid>,
 ) -> Result<(), OrderError> {
-    if request.amount.minor() <= 0 {
-        return Err(OrderError::Invalid("`amount` must be more than zero"));
-    }
+    positive(request.amount)?;
     let tenant = tx.tenant().0;
     sqlx::query(
         "INSERT INTO orders.refund (tenant_id, refund_id, order_id, return_id, amount)
@@ -696,9 +785,26 @@ pub(crate) async fn pay_back(
     .bind(request.amount.minor())
     .execute(tx.conn())
     .await?;
+    send_back(tx, vault, head.payment_id, request).await
+}
+
+fn positive(amount: Money) -> Result<(), OrderError> {
+    if amount.minor() <= 0 {
+        return Err(OrderError::Invalid("`amount` must be more than zero"));
+    }
+    Ok(())
+}
+
+async fn send_back(
+    tx: &mut TenantTx,
+    vault: &Vault,
+    payment: Uuid,
+    request: &RefundRequest,
+) -> Result<(), OrderError> {
+    positive(request.amount)?;
     let new = NewRefund {
         refund: request.refund,
-        payment: head.payment_id,
+        payment,
         amount: request.amount,
         actor: request.staff,
     };

@@ -61,7 +61,7 @@
 //! | `Stuck` | Nothing. A person must look |
 //! | `Refunded` | Show the refund; `full` says whether everything was returned |
 //! | `RefundFailed` | Tell staff. The amount can be refunded again |
-//! | `ChargedBack` | Tell staff. The bank took the money back |
+//! | `ChargedBack` | Tell staff, and send nothing more once [`Payment::left`] is zero. The bank took the money back |
 //!
 //! When an order expires or is cancelled before payment, call [`abandon`]. If the
 //! money comes in spite of that, there will be a `Paid` outcome, and the rule above
@@ -106,8 +106,8 @@ pub use check::{Check, Difference, checked, differences, due_checks};
 pub use gateway::{Capture, GatewayError, Gateways, OpenOrder, RefundSeen, RefundStatus};
 pub use outcome::{Handled, News, Outcome, handle, pending};
 pub use refund::{
-    DueRefund, NewRefund, Refund, RefundState, due_refunds, refund, refund_answer,
-    refund_unplaceable, refunds,
+    DueRefund, NewRefund, Refund, RefundState, Unreturned, due_refunds, refund, refund_answer,
+    refund_unplaceable, refunds, unreturned,
 };
 pub use settings::{RazorpayKeys, Settings, enabled_methods, save_settings, settings};
 

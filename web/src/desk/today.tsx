@@ -5,6 +5,7 @@ import * as staff from "@ferrum/client/staff";
 import { Link } from "react-router";
 import { useGet, useList } from "../lib/api";
 import { date, moment, shortDate } from "../lib/dates";
+import { legalMissing } from "../lib/legal";
 import { Bars } from "../ui/chart";
 import { Icon } from "../ui/icons";
 import { Amount, Empty, ListTable, Load } from "../ui/kit";
@@ -20,13 +21,14 @@ const JOBS: [keyof Today, one: string, many: string, to: string, need: string][]
   ["reviews_waiting", "review to read", "reviews to read", "/reviews", "orders:read"],
 ];
 export function TodayPage() {
-  const today = useGet(staff.today(), { stale: 30_000 }), { can, staff: me } = useStaff();
+  const today = useGet(staff.today(), { stale: 30_000 }), { can, staff: me } = useStaff(), shop = useGet(can("settings:read") ? staff.shopSettings() : null, { stale: 300_000 }).data;
   return (
     <Page title="Today" lead={date(new Date().toISOString())}>
       <Load of={today}>{(t) => {
         const jobs = JOBS.filter(([key, , , , need]) => can(need) && Number(t[key]) > 0);
         return (
           <>
+            {shop && legalMissing(shop.legal) && <p className={s.nudge}><Icon name="alert" /><span>Your shop has no legal details yet, so its settings cannot be saved. <Link to="/settings/shop#legal">Fill in the legal details</Link> first.</span></p>}
             {!me.two_factor && <p className={s.nudge}><Icon name="lock" /><span>Your sign-in has only a password. <Link to="/security">Add an authenticator app</Link> to protect the shop.</span></p>}
             {jobs.length ? <ul className={s.jobs}>{jobs.map(([key, one, many, to]) => <li key={key}><Link to={to}><b className="num">{Number(t[key])}{key === "low_stock" && t.low_stock >= 1000 && "+"}</b><span>{Number(t[key]) === 1 ? one : many}</span><Icon name="right" size={18} /></Link></li>)}</ul> : <Card><Empty title="Nothing is waiting">New orders and returns appear here by themselves.</Empty></Card>}
             <div className={s.split}>

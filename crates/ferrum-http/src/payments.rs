@@ -240,6 +240,8 @@ pub struct Payment {
     state: &'static str,
     amount: Amount,
     refunded: Amount,
+    /// Taken back by the buyer's bank.
+    charged_back: Amount,
     #[schema(required)]
     gateway_payment_id: Option<String>,
     /// The gateway's word for the last failure.
@@ -262,6 +264,7 @@ impl From<ferrum_payments::Payment> for Payment {
             state: payment.state.as_str(),
             amount: payment.amount.into(),
             refunded: payment.refunded.into(),
+            charged_back: payment.charged_back.into(),
             gateway_payment_id: payment.gateway_payment_id,
             failure: payment.failure,
             created_at: payment.created_at,

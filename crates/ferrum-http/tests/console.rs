@@ -362,6 +362,53 @@ async fn a_shop_is_made_once_for_each_key() {
     assert!(!(list.to_string() + &trail.text).contains("owner@"));
 }
 
+/// Makes the shop `a`, always with the same key.
+async fn make_again(site: &Site) -> Reply {
+    let new = json!({
+        "slug": "a", "name": "A shop", "plan": "trial",
+        "owner_email": "owner@example.test", "host": null,
+    });
+    let path = "/console/tenants";
+    site.send_key("POST", CONSOLE, path, &site.cookie, "attempt-1", &new)
+        .await
+}
+
+/// As if the connection had ended before the last step of making the shop.
+async fn cut_off(site: &Site) {
+    site.sql("UPDATE directory.tenant SET handed_over_at = NULL WHERE slug = 'a'")
+        .await;
+    site.sql("UPDATE tenancy.request SET sealed_answer = NULL")
+        .await;
+}
+
+/// An operator who breaks the connection at the right moment keeps no way into the shop.
+#[tokio::test]
+async fn a_cut_off_creation_is_no_way_past_the_owner() {
+    let site = Site::new(false).await;
+    make_again(&site).await.ok(201);
+    cut_off(&site).await;
+    // Nobody is there yet, so the repeat goes on.
+    let made = make_again(&site).await.ok(201);
+    cut_off(&site).await;
+    let url = made["invite_url"].as_str().unwrap();
+    let (_, token) = url.rsplit_once('/').unwrap();
+    let path = format!("/v1/invites/{token}");
+    let word = json!({ "password": WORD });
+    let accepted = site.send("POST", "a.shops.test", &path, "", &word).await;
+    accepted.ok(200);
+    make_again(&site).await.is(409, "setup_over");
+}
+
+#[tokio::test]
+async fn a_cut_off_creation_goes_on_for_an_hour_only() {
+    let site = Site::new(false).await;
+    make_again(&site).await.ok(201);
+    cut_off(&site).await;
+    site.sql("UPDATE directory.tenant SET created_at = now() - interval '61 minutes'")
+        .await;
+    make_again(&site).await.is(409, "setup_over");
+}
+
 #[tokio::test]
 async fn a_suspended_shop_is_shut_and_a_closing_one_lets_its_staff_in() {
     let site = Site::new(false).await;

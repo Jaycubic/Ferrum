@@ -1,6 +1,6 @@
 # Embedding a shop in another site
 
-Three ways, from most to least freedom for the host. The host first lists its origin under `PUT /v1/settings/embedding`, for example `https://www.example.test`. Origins are exact: no wildcards, and plain HTTP only for `localhost`.
+Three ways, from most to least freedom for the host. The host first lists its origin under `PUT /v1/settings/embedding` (staff need a fresh sign-in), for example `https://www.example.test`. Origins are exact: no wildcards, and plain HTTP only for `localhost`.
 
 ## API
 
@@ -67,10 +67,12 @@ Rules for the host: check that `event.origin` is the shop's origin and that `eve
 
 ## Signing a host's user in
 
-The host's server calls `POST /v1/host-sessions` with its own stable id of the user, their email and name. The answer is a sealed token that works once, within 10 minutes. The panel exchanges it with `POST /shop/session/host` for a session of 12 hours.
+The host's server calls `POST /v1/host-sessions` with an API key that has `customers:write`, and its own stable id of the user, their email and name. The answer is a sealed token that works once, within 10 minutes. The panel exchanges it with `POST /shop/session/host` for a session of 12 hours. Only a key may ask: a signed-in member of staff gets 403 `key_required`, whatever their permissions.
 
 The subject decides who the customer is. An email address alone opens no account that exists: the first time, the panel answers 409 `code_required`, and the person types a code mailed to that address. A shop whose host checks every address itself can switch this off with `PUT /v1/settings/host-sign-in` and `{ "trust_email": true }`. Whoever holds a key with `customers:write` can then act as any customer of that shop.
 
-If the host's user was the first to name an address, and its owner later signs in with a code, the owner gets the account and the host's user is signed out and unlinked.
+If the host's user was the first to name an address, and its owner later signs in with a code, the owner gets the account and the host's user is signed out and unlinked. The same happens when somebody adds the address to a business.
+
+Until the address is proven, the account gets nothing because of it: no earlier orders placed with that address, and no application for a trade account (403 `address_not_proven`).
 
 The session of a host's user is in a partitioned cookie, which browsers keep in a frame on another site. Staff cookies are never sent there. Staff can therefore use `/panel/desk` only where host and shop share a domain, such as `app.example.test` and `shop.example.test`.

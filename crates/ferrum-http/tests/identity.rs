@@ -570,6 +570,17 @@ async fn serious_changes_need_a_fresh_sign_in() {
             .await
             .refused(403, "fresh_sign_in_required");
     }
+    let id = Uuid::now_v7();
+    for (method, path) in [
+        ("PUT", "/v1/settings/shop".to_owned()),
+        ("PUT", "/v1/settings/embedding".to_owned()),
+        ("POST", "/v1/extensions?name=a&hook=discount".to_owned()),
+        ("PUT", format!("/v1/extensions/{id}")),
+        ("DELETE", format!("/v1/customers/{id}")),
+    ] {
+        let reply = w.call(method, A, &owner, &path, json!({})).await;
+        reply.refused(403, "fresh_sign_in_required");
+    }
     // A key has no password, so its permission is enough.
     w.post(A, &key, "/v1/api-keys", input.clone()).await.is(201);
     let wrong = json!({ "password": "not the right words" });
@@ -974,8 +985,11 @@ async fn export_shows_everything_and_erasure_leaves_nothing() {
 // --------------------------------------------------------- a host's own users
 
 impl World {
-    /// A token that the host's server gets for its user.
-    async fn host_token(&self, key: &str, subject: &str, email: &str) -> String {
+    /// A token that the host's server gets for its user, with a key from the owner.
+    async fn host_token(&self, owner: &str, subject: &str, email: &str) -> String {
+        let new = key_input(&["customers:write"]);
+        let made = self.post(A, owner, "/v1/api-keys", new).await.is(201);
+        let key = made.body["key"].as_str().unwrap();
         let body = json!({ "subject": subject, "email": email, "name": "Asha Rao" });
         let made = self.post(A, key, "/v1/host-sessions", body).await.is(201);
         made.body["token"].as_str().unwrap().to_owned()
@@ -1058,6 +1072,29 @@ async fn a_hosts_user_signs_in_with_a_token_once() {
     w.host_sign_in(A, &token, None)
         .await
         .refused(401, "host_token");
+}
+
+/// T16: staff who may change customers cannot act as one of them.
+#[tokio::test]
+async fn staff_cannot_make_a_host_token() {
+    let w = world().await;
+    let owner = w.owner(&w.a, A).await;
+    let (clerk, _) = w
+        .colleague(&owner, "kiran@example.test", &["customers:write"])
+        .await;
+    let user = json!({ "subject": "u-1", "email": "asha@example.test", "name": "Asha" });
+    for staff in [&owner, &clerk] {
+        w.post(A, staff, "/v1/host-sessions", user.clone())
+            .await
+            .refused(403, "key_required");
+    }
+    // A key needs the permission as before.
+    let new = key_input(&["customers:read"]);
+    let made = w.post(A, &owner, "/v1/api-keys", new).await.is(201);
+    let key = made.body["key"].as_str().unwrap();
+    w.post(A, key, "/v1/host-sessions", user)
+        .await
+        .refused(403, "forbidden");
 }
 
 #[tokio::test]

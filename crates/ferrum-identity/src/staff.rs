@@ -87,6 +87,18 @@ pub async fn count(tx: &mut TenantTx) -> Result<i64, IdentityError> {
     )
 }
 
+/// Whether somebody has chosen a password here, so that the shop is no longer empty.
+pub async fn anybody_in_charge(tx: &mut TenantTx) -> Result<bool, IdentityError> {
+    let tenant = tx.tenant().0;
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM identity.staff
+                        WHERE tenant_id = $1 AND sealed_password IS NOT NULL)",
+    )
+    .bind(tenant)
+    .fetch_one(tx.conn())
+    .await?)
+}
+
 pub async fn get(tx: &mut TenantTx, vault: &Vault, id: StaffId) -> Result<Staff, IdentityError> {
     let tenant = tx.tenant();
     let row: Option<Row> = sqlx::query_as(

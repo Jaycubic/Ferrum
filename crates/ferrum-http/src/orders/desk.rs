@@ -82,6 +82,8 @@ pub struct OrderQuery {
     from: Option<OffsetDateTime>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     to: Option<OffsetDateTime>,
+    #[serde(default)]
+    refused_refunds: bool,
     limit: Option<u32>,
     after: Option<Uuid>,
 }
@@ -93,6 +95,7 @@ pub struct OrderQuery {
         ("q" = Option<String>, Query, description = "The beginning of a number, or a whole email address"),
         ("from" = Option<String>, Query, description = "Placed at this time or later"),
         ("to" = Option<String>, Query, description = "Placed before this time"),
+        ("refused_refunds" = Option<bool>, Query, description = "Only orders with a refund that the gateway refused and nobody asked for again"),
         ("limit" = Option<u32>, Query, minimum = 1, maximum = 100), ("after" = Option<Uuid>, Query),
     ),
     responses(
@@ -125,6 +128,7 @@ pub async fn list(
         q: asked.q,
         from: asked.from,
         to: asked.to,
+        refused_refunds: asked.refused_refunds,
         after: asked.after,
     };
     let mut tx = state.db.tenant_tx(scope, "orders.list").await?;
@@ -347,9 +351,13 @@ pub struct NewRefund {
     reason: String,
     /// Puts all units back on sale. Only with everything that is left to refund.
     restock: bool,
+    /// From `refused_refunds` of the order. Leave it out for the payment that settled
+    /// the order.
+    payment_id: Option<Uuid>,
 }
 
-/// Returns money for a reason other than a return.
+/// Returns money for a reason other than a return, or asks again for a refund that the
+/// gateway refused, also of a cancelled order.
 #[utoipa::path(post, path = "/v1/orders/{id}/refunds", tag = "orders",
     request_body = NewRefund,
     params(("id" = Uuid, Path), ("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
@@ -372,6 +380,7 @@ pub async fn refund(
     let input: NewRefund = parse(&body)?;
     let request = RefundRequest {
         refund: Uuid::now_v7(),
+        payment: input.payment_id,
         amount: input.amount,
         reason: input.reason,
         restock: input.restock,
@@ -403,6 +412,7 @@ pub struct MoneyReceived {
 /// Records that the money for an order on credit, or for cash on delivery, is here.
 /// The body may be left out for cash on delivery. A transfer that was recorded for
 /// the organisation already answers 409 `reference_used`.
+/// Staff need a fresh sign-in.
 #[utoipa::path(post, path = "/v1/orders/{id}/payment-received", tag = "orders",
     request_body = Option<MoneyReceived>,
     params(("id" = Uuid, Path), ("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
@@ -419,7 +429,7 @@ pub async fn payment_received(
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
-    let scope = auth.require(ORDERS_WRITE)?;
+    let scope = auth.require_fresh(ORDERS_WRITE)?;
     let id = ids(path)?;
     let body = read(body)?;
     let input = if body.is_empty() {
@@ -596,7 +606,8 @@ pub async fn returns(
 pub struct ReturnStep {
     /// `approved` or `rejected`, then `received`, then `refunded`.
     state: ReturnState,
-    /// With `refunded`: how much to return. Leave it out only if nobody has paid and
+    /// With `refunded`: how much to return. Leave it out only if there is nothing to
+    /// return: the order was free, its money went back already, or nobody has paid and
     /// everything came back.
     refund: Option<Money>,
     /// With `received`: false if the goods cannot be sold again. Normally true.

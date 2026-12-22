@@ -10,10 +10,11 @@ import { FullLoad } from "./elsewhere";
 import { Home } from "./home";
 import { Listing } from "./listing";
 import { Lost } from "./lost";
+// Not lazy: most shoppers land on a product, and it must not wait for a second script.
+import ProductPage from "./product";
 import { Shell } from "./shell";
 import s from "./store.module.css";
 
-const ProductPage = lazy(() => import("./product"));
 const CartPage = lazy(() => import("./cart"));
 const Checkout = lazy(() => import("./checkout"));
 const TestPayment = lazy(() => import("./orders").then((m) => ({ default: m.TestPayment })));

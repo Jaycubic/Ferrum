@@ -124,9 +124,19 @@ async fn from_the_application_to_the_statement() {
     visit("POST", "/trade/orders", &order(&shop, 2, 2 * ONE))
         .await
         .is(409, "credit_exceeded");
-    visit("POST", "/trade/orders", &order(&shop, 500, 500 * ONE))
+    // More than the credit and more than the stock. The buyer hears about the credit:
+    // that holds however many units the shop has, and it is known before any stock is
+    // locked.
+    let huge = order(&shop, 500, 500 * ONE);
+    visit("POST", "/trade/orders", &huge)
+        .await
+        .is(409, "credit_exceeded");
+    // With enough credit, the stock is what stops it.
+    shop.staff("PUT", &path, &contract(600 * ONE)).await.ok();
+    visit("POST", "/trade/orders", &huge)
         .await
         .is(409, "out_of_stock");
+    shop.staff("PUT", &path, &contract(2 * ONE)).await.ok();
 
     let paid = json!({ "amount": inr(5_000), "reference": "UTR 1" });
     let path = format!("{path}/payments");
@@ -253,6 +263,41 @@ async fn a_large_order_waits_for_somebody_else() {
         };
         reply.is(409, "last_admin");
     }
+}
+
+/// T16: credit and money received are as serious as a refund.
+#[tokio::test]
+async fn credit_and_transfers_need_a_fresh_sign_in() {
+    let shop = Shop::new(5).await;
+    let made = shop.staff("POST", "/v1/organisations", &contract(5)).await;
+    let id = made.ok()["id"].as_str().unwrap().to_owned();
+    let one = format!("/v1/organisations/{id}");
+    let cookie = shop.staff_cookie(&PERMISSIONS).await;
+    let paid = json!({ "amount": inr(5), "reference": "UTR 1" });
+    let routes = [
+        ("POST", "/v1/organisations".to_owned(), contract(9)),
+        ("PUT", one.clone(), contract(9)),
+        ("POST", format!("{one}/payments"), paid),
+    ];
+    shop.sign_ins_are_fresh(false).await;
+    for (method, path, body) in &routes {
+        shop.visit(&cookie, method, path, body)
+            .await
+            .is(403, "fresh_sign_in_required");
+    }
+    // Looking is not serious, and nothing was changed.
+    let seen = shop.visit(&cookie, "GET", &one, &Value::Null).await.ok();
+    assert_eq!(
+        (&seen["credit_limit"], &seen["credit_used"]),
+        (&inr(5), &inr(0))
+    );
+    let all = "SELECT count(*) FROM trade.organisation";
+    assert_eq!(shop.count(all).await, 1);
+    shop.sign_ins_are_fresh(true).await;
+    for (method, path, body) in &routes {
+        shop.visit(&cookie, method, path, body).await.ok();
+    }
+    assert_eq!(shop.count(all).await, 2);
 }
 
 /// Staff take back a mistyped payment, after a fresh sign-in.
@@ -592,4 +637,37 @@ async fn a_supplier_sends_only_its_own_goods() {
     shop.visit(&potter, "GET", all, &Value::Null)
         .await
         .is(403, "organisation_not_active");
+}
+
+/// T16: an invitation to a business is for the owner of the address, not for a host's
+/// user who named it first.
+#[tokio::test]
+async fn a_claimed_address_opens_no_business() {
+    let shop = Shop::new(5).await;
+    let mallory = shop.claimant("ravi@example.test").await;
+    let made = shop
+        .staff("POST", "/v1/organisations", &contract(ONE))
+        .await
+        .ok();
+    let path = format!("/v1/organisations/{}/members", made["id"].as_str().unwrap());
+    let new = member("ravi@example.test", "admin", Value::Null);
+    shop.staff("POST", &path, &new).await.ok();
+    shop.visit(&mallory, "GET", "/trade/me", &Value::Null)
+        .await
+        .is(401, "unauthorized");
+    let ravi = shop.customer_cookie("ravi@example.test").await;
+    let me = shop.visit(&ravi, "GET", "/trade/me", &Value::Null).await;
+    assert_eq!(me.ok()["member"]["role"], "admin");
+}
+
+/// Staff judge an application by its address, so it must be true.
+#[tokio::test]
+async fn a_claimed_address_cannot_apply() {
+    let shop = Shop::new(5).await;
+    let mallory = shop.claimant("ravi@example.test").await;
+    let form = json!({ "name": "Sample Schools", "gstin": null, "kind": "buyer",
+                       "phone": "9876543210" });
+    shop.visit(&mallory, "POST", "/trade/apply", &form)
+        .await
+        .is(403, "address_not_proven");
 }

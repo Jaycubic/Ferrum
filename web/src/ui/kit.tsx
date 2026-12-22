@@ -132,7 +132,7 @@ export function Empty({ title, children, action }: { title: string; children?: R
 }
 export const Bone = ({ w = "100%", h = "1rem" }: { w?: string; h?: string }) => <span className={s.bone} style={{ width: w, height: h }} />;
 export function Bones({ rows = 6 }: { rows?: number }) {
-  return <div className={s.bones} role="status"><span className="sr">Loading</span>{Array.from({ length: rows }, (_, i) => <Bone key={i} w={`${92 - ((i * 17) % 40)}%`} h="1.25rem" />)}</div>;
+  return <div className={s.bones} role="status" data-waiting><span className="sr">Loading</span>{Array.from({ length: rows }, (_, i) => <Bone key={i} w={`${92 - ((i * 17) % 40)}%`} h="1.25rem" />)}</div>;
 }
 /** Loading, failure or the answer, in that order. */
 export function Load<T>({ of, children, bones, gone }: { of: { data?: T | undefined; error: unknown; isPending: boolean; refetch: () => unknown }; children: (data: T) => ReactNode; bones?: ReactNode; gone?: (error: unknown) => ReactNode }) {

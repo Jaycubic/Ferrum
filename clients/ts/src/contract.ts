@@ -160,7 +160,7 @@ export type HomeSection =
   | { type: "categories"; title: string }
   | { type: "text"; blocks: Block[] };
 // GET /shop/info   ShopInfo
-// GET /v1/settings/shop  settings:read, PUT /v1/settings/shop  settings:write
+// GET /v1/settings/shop  settings:read, PUT /v1/settings/shop  settings:write, fresh sign-in
 //     ShopSettings = Omit<ShopInfo, "categories" | "theme_css" | "logo" | "home"> & { logo_id: Id | null, home: HomeSection with media_id for media,
 //         return_days?: number }   how long after delivery a buyer may ask for a return, 0 to 90, 7 unless set
 //     A shop nobody has set up answers with neutral defaults. Text that claims a discount, low stock or a
@@ -218,6 +218,7 @@ export interface CartProblem { variant_id: Id | null; code: "out_of_stock" | "le
 // PUT    /shop/cart/pincode                  { pincode: string | null }  -> Cart   with it the quote has the delivery cost
 
 export type PaymentMethod = "test" | "razorpay" | "cod" | "credit";
+/** `state_code` is a GST state that the pincode can be in (422 otherwise). It decides between IGST and CGST with SGST. */
 export interface Address { name: string; phone: string; line1: string; line2: string | null; city: string; state_code: string; pincode: string }
 export interface CheckoutRequest {
   email: string; shipping: Address; billing: Address | null; gstin: string | null;
@@ -229,15 +230,13 @@ export interface CheckoutRequest {
   quote?: Quote;
 }
 // The Problem `price_changed` also has `quote`: Quote, what the order costs now.
-export interface CheckoutResult {
-  order: Order;
-  /** What the browser must do next. */
-  next:
-    | { type: "done" }
-    | { type: "redirect"; url: string }
-    | { type: "razorpay"; payment_id: Id; key_id: string; gateway_order_id: string; amount: Money }
-    | { type: "approval" };
-}
+export interface CheckoutResult { order: Order; next: NextStep }
+/** What the browser must do next. */
+export type NextStep =
+  | { type: "done" }
+  | { type: "redirect"; url: string }
+  | { type: "razorpay"; payment_id: Id; key_id: string; gateway_order_id: string; amount: Money }
+  | { type: "approval" };
 // POST /shop/checkout                                CheckoutRequest -> CheckoutResult
 //       503 `gateway_unavailable`: the order is placed. Repeat with the same Idempotency-Key to pay.
 // GET  /shop/orders/{number}?token=                  Order   (the token is in the receipt link)
@@ -261,6 +260,8 @@ export interface Order {
   email: string; shipping: Address; billing: Address | null; gstin: string | null; po_number: string | null;
   organisation: { id: Id; name: string } | null;
   shipments: Shipment[]; returns: Return[];
+  /** Refunds that the gateway refused and nobody asked for again: ask with POST .../refunds and this `payment_id`. Always empty for a buyer. */
+  refused_refunds: { payment_id: Id; amount: Money }[];
   events: { at: Time; text: string; actor: string }[];
   /** Present only in the answer to the buyer who placed it. */
   token?: string;
@@ -276,20 +277,26 @@ export interface Invoice {
   lines: { description: string; hsn: string | null; quantity: number; taxable: Money; rate_bp: number; cgst: Money; sgst: Money; igst: Money; total: Money }[];
   taxable: Money; cgst: Money; sgst: Money; igst: Money; total: Money;
 }
-// GET  /v1/orders?state=&q=&from=&to=                orders:read    Page<Order>
+// GET  /v1/orders?state=&q=&from=&to=&refused_refunds=true   orders:read    Page<Order>
+//       `q` is the beginning of a number or a whole email. `from` and `to` are times, such as 2026-12-22T00:00:00Z; `to` itself is not in it.
 //       Without customers:read or orders:write the buyer's name, address and email are empty.
 // GET  /v1/orders/counts                             orders:read    Record<OrderState, number>
 // GET  /v1/orders/{id}                               orders:read    Order
 // POST /v1/orders/{id}/shipments  { carrier, tracking, lines }       orders:write   Order
 // POST /v1/orders/{id}/deliver    { shipment_id }                    orders:write   Order
 // POST /v1/orders/{id}/cancel     { reason }                         orders:write   Order
-// POST /v1/orders/{id}/refunds    { amount, reason, restock }        orders:refund  Order  (staff need a fresh sign-in)
-// POST /v1/orders/{id}/payment-received   { reference } or no body   orders:write   Order  (cash on delivery, credit)
+// POST /v1/orders/{id}/refunds    { amount, reason, restock, payment_id? }   orders:refund  Order  (staff need a fresh sign-in)
+//      `restock` only with everything that is left. The worker sends the money later: until then `refunded` and `payment_state` stay
+//      as they were, and the history says "Refund on its way". 409 `refund_too_large` counts refunds on their way too
+//      Also for a cancelled order whose refund was refused. `payment_id` is needed only for a second charge; then `restock` must be false
+// POST /v1/orders/{id}/payment-received   { reference } or no body   orders:write   Order  (cash on delivery, credit; staff need a fresh sign-in)
 //      An organisation's order on credit needs `reference`, the bank's name for the transfer (1 to 100 characters), and others must
 //      not have one (422). 409 `reference_used` if the transfer was recorded already, here or for the organisation
 // POST /v1/orders/{id}/notes      { text }                           orders:write   Order  (only staff see it)
 // POST /v1/orders/{id}/returns    { lines, reason }                  orders:write   Order  (for goods that came back, also after the time for returns)
 // PUT  /v1/returns/{id}  { state, refund?: Money, restock?: boolean }   orders:write, to refund also orders:refund   Return
+//      requested, then approved or rejected, then received, then refunded. `restock` goes only with `received`, `refund` only with
+//      `refunded`. Leave `refund` out only if no money is left to return: nobody has paid, the order was free, or it was refunded already
 // GET  /v1/returns?state=                                            orders:read    Page<Return & { order_id, order_number }>
 // GET  /v1/orders/{id}/invoice                                       orders:read with customers:read or orders:write   Invoice
 // GET  /v1/orders/{id}/credit-notes                                  the same       Invoice[]
@@ -308,7 +315,7 @@ export type PaymentSettingsInput = Pick<PaymentSettings, "test" | "cod" | "credi
 export interface Payment {
   id: Id; order_id: Id; method: PaymentMethod;
   state: "starting" | "pending" | "paid" | "failed" | "abandoned" | "stuck";
-  amount: Money; refunded: Money; gateway_payment_id: string | null; failure: string | null;
+  amount: Money; refunded: Money; /** Taken back by the buyer's bank. */ charged_back: Money; gateway_payment_id: string | null; failure: string | null;
   created_at: Time; settled_at: Time | null;
 }
 /** Where the gateway and Ferrum disagree. A person must look. */
@@ -330,7 +337,7 @@ export interface Customer { id: Id; email: string; name: string; phone: string |
 // GET  /shop/me/export  everything held about this person;  DELETE /shop/me  erases them
 export interface Me { id: Id; email: string; name: string; phone: string | null; marketing_consent: boolean; organisation: { id: Id; name: string; role: "buyer" | "approver" | "admin" } | null }
 // `q` is a whole email address or telephone number: both are encrypted, so a part of one cannot be searched.
-// GET  /v1/customers?q=   customers:read  Page<Customer>;  GET /v1/customers/{id};  DELETE /v1/customers/{id} customers:write erases
+// GET  /v1/customers?q=   customers:read  Page<Customer>;  GET /v1/customers/{id};  DELETE /v1/customers/{id} customers:write, fresh sign-in: erases
 
 // ---------------------------------------------------------------- staff
 
@@ -339,6 +346,8 @@ export interface StaffSession { staff: Staff; shop: { name: string }; fresh_unti
 // Nothing under /v1/session or /v1/invites takes an Idempotency-Key: the answers set a cookie or hold a secret.
 // POST /v1/session          { email, password, code? }   StaffSession; 401 `wrong_credentials`, `code_required` when a code is needed, `wrong_code`
 // POST /v1/session/fresh    { password, code? }          StaffSession: allows refunds, exports and changes to staff and keys for 10 minutes.
+//       Also asked for, with 403 `fresh_sign_in_required`: the shop's settings, uploading or switching an extension, the websites that
+//       may embed the shop, erasing a customer, changing a credit limit, and recording money that a business or a courier paid.
 //                           Without it they answer 403 `fresh_sign_in_required`. Signing in counts as fresh
 // POST /v1/session/password { password, code?, new_password }  StaffSession; signs out everywhere else
 // GET  /v1/session          StaffSession;  DELETE /v1/session 204
@@ -384,8 +393,9 @@ export interface Organisation {
 /** `order_limit` is always null for an admin, who could lift it (422 otherwise). */
 export interface Member { id: Id; customer_id: Id; email: string; name: string; role: "buyer" | "approver" | "admin"; order_limit: Money | null }
 // Staff: GET/POST /v1/organisations, GET/PUT /v1/organisations/{id}, GET/POST /v1/organisations/{id}/members, DELETE .../members/{id}   trade:read / trade:write
+//        POST and PUT of an organisation need a fresh sign-in from staff, because they set its credit
 //        GET /v1/organisations?state=&limit=&after=  Page<Organisation>;  the members are a plain array, there and at /trade/members
-//        POST /v1/organisations/{id}/payments { amount, reference }  trade:write  records money received against credit -> Organisation; 409 `reference_used`
+//        POST /v1/organisations/{id}/payments { amount, reference }  trade:write, fresh sign-in  records money received against credit -> Organisation; 409 `reference_used`
 //        A transfer for one order is recorded with POST /v1/orders/{id}/payment-received instead. Both share one list of references, in
 //        which spaces and small letters make no difference, so the second is refused
 //        GET  /v1/organisations/{id}/payments?limit=&after=  trade:read  Page<OrganisationPayment>, newest first
@@ -401,7 +411,7 @@ export interface OrganisationPayment {
 }
 // Buyers. 403 `no_organisation` without one, `organisation_not_active` while it is pending or suspended (reading /trade/me, orders,
 // approvals and the statement still works), `not_a_buyer`, `role`:
-// POST /trade/apply        { name, gstin, kind, phone }  (customer session, no organisation yet) -> Organisation in state pending
+// POST /trade/apply        { name, gstin, kind, phone }  (customer session, no organisation yet) -> Organisation in state pending; 403 `address_not_proven` for a host's user who has not confirmed the address
 // GET  /trade/me           { organisation: Organisation, member: Member }
 // GET  /trade/catalog?q=   Page<TradeRow>
 export interface TradeRow { variant_id: Id; sku: string; title: string; variant_title: string; image: Media | null; pack_size: number; tiers: PriceTier[]; tax_inclusive: boolean; available: number; last_ordered: number | null }
@@ -452,18 +462,18 @@ export interface Extension { id: Id; name: string; hook: "discount" | "shipping"
   /** What a failing `validate` means for the order. "refuse" unless chosen otherwise; the other hooks are always "allow". */
   on_error: "allow" | "refuse";
   size_bytes: number; updated_at: Time; last_error: string | null }
-// GET /v1/extensions, POST /v1/extensions?name=&hook=&on_error=  raw .wasm body (starts switched off), PUT /v1/extensions/{id} { active, on_error? }, DELETE   extensions:manage
+// GET /v1/extensions, POST /v1/extensions?name=&hook=&on_error=  raw .wasm body (starts switched off), PUT /v1/extensions/{id} { active, on_error? }, DELETE   extensions:manage; POST and PUT need a fresh sign-in
 // POST /v1/extensions/{id}/try  { lines: { variant_id, sku?, quantity, unit: Money }[], coupon?, pincode?, shipping?: Money } -> { output, fuel_used, error }   (no Idempotency-Key)
 // docs/extensions.md describes what a module gets and answers.
 
 // ---------------------------------------------------------------- embedding
 
-// GET/PUT /v1/settings/embedding  { origins: string[] }   settings:read / settings:write
+// GET/PUT /v1/settings/embedding  { origins: string[] }   settings:read / settings:write and a fresh sign-in
 // POST /v1/embed-tokens  { origin, scopes: ("catalog" | "cart")[] } -> { token, expires_at }   settings:write (no Idempotency-Key)
 // A token goes in the header `X-Ferrum-Embed`; /shop/info, /shop/products*, /shop/cart* and /shop/delivery accept it with CORS for its origin.
 //   It lasts 15 minutes; 401 `embed_token` means: ask the host's server for a new one. Reviews and everything
 //   about a person stay closed. Of all cookies only the cart's passes.
-// POST /v1/host-sessions { subject, email, name } -> { token, expires_at }   customers:write (no Idempotency-Key): for a host application's user, 10 minutes, works once
+// POST /v1/host-sessions { subject, email, name } -> { token, expires_at }   customers:write, API keys only: staff get 403 `key_required` (no Idempotency-Key): for a host application's user, 10 minutes, works once
 // POST /shop/session/host { token, code? } -> Me   (no Idempotency-Key): the panel exchanges the token for a session of 12 hours, in a cookie that works in a frame.
 //   401 `host_token`: ask the host for a new one. 409 `code_required`: the address has an account that this user never opened.
 //   Then POST /shop/session/code { email }, and send the same token again with the code; 401 `wrong_code`. Needed once for each user.

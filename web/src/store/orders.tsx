@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Order, Return } from "@ferrum/client";
+import type { Order } from "@ferrum/client";
 import * as shop from "@ferrum/client/shop";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useGet, useSend } from "../lib/api";
 import { date, moment } from "../lib/dates";
 import { hasCode, isStatus } from "../lib/problem";
-import { BUYER, METHOD, PAYMENT, RETURN } from "../lib/states";
+import { refundOnItsWay, returnLabel } from "../lib/refunds";
+import { BUYER, METHOD, PAYMENT } from "../lib/states";
 import { AddressText } from "../ui/address";
 import { Icon } from "../ui/icons";
 import { InvoiceSheet, InvoiceSheets } from "../ui/invoice";
@@ -50,22 +51,24 @@ export function OrderPage() {
   const order = useGet(shop.orderByToken(number, token), { stale: 5_000 });
   // The gateway tells the server, not the browser, so a paid order can take a few seconds.
   const waiting = order.data?.state === "payment_pending" && state !== "payment_failed" && order.data.payment_state === "pending" && Date.now() < until;
-  useGet(waiting ? shop.orderByToken(number, token) : null, { every: 3_000 });
+  // A refund too is done a little after it was asked for.
+  const back = order.data ? refundOnItsWay(order.data) !== null : false;
+  useGet(waiting || back ? shop.orderByToken(number, token) : null, { every: waiting ? 3_000 : 5_000 });
   return <Load of={order} gone={(e) => isStatus(e, 404) || isStatus(e, 401) ? <Unknown /> : <main className={s.wrap}><Failure error={e} retry={() => void order.refetch()} /></main>}>{(o) => <View order={o} token={token} news={state} waiting={waiting} />}</Load>;
 }
 function headline(o: Order, news: unknown, waiting: boolean): [string, string] {
   if (o.state === "awaiting_approval") return ["Sent for approval", "Your approver sees it now. Stock is not held until they agree."];
   if (o.payment_state === "failed" || (o.state === "payment_pending" && (news === "payment_failed" || news === "no_gateway"))) return ["Not paid yet", news === "no_gateway" ? "The payment window could not open. A blocker may have stopped it. Nothing was charged." : "The payment did not go through. If your bank took the money, it returns by itself within 7 days."];
   if (o.state === "payment_pending") return waiting ? ["Checking your payment", "This takes a few seconds. You can close the page; the receipt comes by email."] : ["Waiting for payment", "We have not heard from the bank. If you paid, this page updates when we do."];
-  if (o.state === "cancelled") return ["Order cancelled", o.refunded.amount ? "Your money is on its way back to the way you paid." : "Nothing was charged."];
+  if (o.state === "cancelled") return ["Order cancelled", o.refunded.amount ? "Your money went back to the way you paid. Banks take up to 7 days to show it." : refundOnItsWay(o) ? "Your money is on its way back to the way you paid." : "Nothing was charged."];
   if (o.state === "expired") return ["Payment ran out of time", "The order was not paid in time, so the stock went back on sale."];
-  if (o.state === "refunded") return ["Order refunded", "The money goes back to the way you paid. Banks take up to 7 days."];
+  if (o.state === "refunded") return ["Order refunded", "Your money went back to the way you paid. Banks take up to 7 days to show it."];
   if (o.state === "completed") return ["Delivered", "Something wrong? You can return it below."];
   if (o.state === "fulfilling") return ["On the way", "Track each parcel below."];
   return news === "placed" ? ["Thank you. Your order is in", `A receipt is on its way to ${o.email}.`] : ["We are packing your order", "You get an email when it leaves."];
 }
 function View({ order: o, token, news, waiting }: { order: Order; token: string | undefined; news: unknown; waiting: boolean }) {
-  const [asking, setAsking] = useState<"cancel" | "return" | null>(null), say = useToast(), [title, line] = headline(o, news, waiting), [tone, word] = BUYER[o.state];
+  const [asking, setAsking] = useState<"cancel" | "return" | null>(null), say = useToast(), [title, line] = headline(o, news, waiting), way = refundOnItsWay(o), [tone, word] = BUYER[o.state];
   const cancel = useSend(shop.cancelOrder, { refresh: ["/shop/orders", "/shop/me/orders"], done: () => { setAsking(null); say("Order cancelled."); } });
   const sent = o.lines.some((l) => l.dispatched > 0), canCancel = !sent && ["paid", "payment_pending", "awaiting_approval"].includes(o.state);
   const canReturn = o.lines.some((l) => l.dispatched - l.returned > 0) && ["completed", "fulfilling"].includes(o.state) && !o.returns.some((r) => r.state === "requested");
@@ -77,12 +80,13 @@ function View({ order: o, token, news, waiting }: { order: Order; token: string 
         <div className={cx(ui.stack, ui.loose)}>
           {o.shipments.length > 0 && <section className={ui.stack}><h2 className={ui.h2}>Parcels</h2><ul className={s.parcels}>{o.shipments.map((p) => <li key={p.id}><Icon name="truck" /><div><b>{p.carrier}</b>{p.tracking && <> <span className="num">{p.tracking}</span></>}<br /><span className="small soft">{p.delivered_at ? `Delivered ${date(p.delivered_at)}` : `Left ${moment(p.dispatched_at)}`}</span></div></li>)}</ul></section>}
           <section className={ui.stack}><h2 className={ui.h2}>Products</h2><ul className={s.lines}>{o.lines.map((l) => <li key={l.variant_id} className={s.orderline}><div>{l.title}<br /><span className="small soft"><Amount of={l.unit} /> each, {l.quantity} ordered{l.dispatched > 0 && l.dispatched < l.quantity && `, ${l.dispatched} sent`}{l.returned > 0 && `, ${l.returned} returned`}</span></div><Amount of={l.total} /></li>)}</ul></section>
-          {o.returns.length > 0 && <section className={ui.stack}><h2 className={ui.h2}>Returns</h2>{o.returns.map((r) => <ReturnRow key={r.id} of={r} />)}</section>}
+          {o.returns.length > 0 && <section className={ui.stack}><h2 className={ui.h2}>Returns</h2>{o.returns.map((r) => { const [tone, word] = returnLabel(r, o, way); return <div key={r.id} className={cx(ui.panel, ui.pad, ui.row, ui.between)}><span>{r.reason}<br /><span className="small soft">Asked {date(r.created_at)}{r.refund && <>, refund <Amount of={r.refund} /></>}</span></span><Tag tone={tone}>{word}</Tag></div>; })}</section>}
           <section className={ui.stack}><h2 className={ui.h2}>What happened</h2><ol className={s.events}>{[...o.events].reverse().map((e, i) => <li key={i}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.text}</span></li>)}</ol></section>
         </div>
         <aside className={cx(ui.stack, ui.loose)}>
           <div className={cx(ui.panel, s.summary)}>
             <dl className={s.totals}><dt>Products</dt><dd><Amount of={o.subtotal} /></dd>{o.discount.amount !== 0 && <><dt>You saved</dt><dd><Amount of={{ ...o.discount, amount: -Math.abs(o.discount.amount) }} /></dd></>}<dt>Delivery</dt><dd>{o.shipping_cost.amount ? <Amount of={o.shipping_cost} /> : "Free"}</dd><dt className={s.grand}>Total</dt><dd className={s.grand}><Amount of={o.total} /></dd>{o.refunded.amount > 0 && <><dt>Refunded</dt><dd><Amount of={o.refunded} /></dd></>}</dl>
+            {way && <Note tone="wait">A refund is on its way to you. This page says when it is done.</Note>}
             <Proof title="How this total was made" rows={[...o.steps.map((x) => ({ label: x.label, value: x.amount.amount ? <Amount of={x.amount} /> : "Free" })), { label: "Total", value: <Amount of={o.total} />, sum: true }]} />
             <KeyValues rows={[["Payment", METHOD[o.payment_method]], ["State", PAYMENT[o.payment_state][1]], ["PO number", o.po_number]]} />
             {paid && <ButtonLink to={`/orders/${encodeURIComponent(o.number)}/invoice${token ? `?token=${encodeURIComponent(token)}` : ""}`}><Icon name="print" size={16} />GST invoice</ButtonLink>}
@@ -100,7 +104,6 @@ function View({ order: o, token, news, waiting }: { order: Order; token: string 
     </main>
   );
 }
-const ReturnRow = ({ of: r }: { of: Return }) => <div className={cx(ui.panel, ui.pad, ui.row, ui.between)}><span>{r.reason}<br /><span className="small soft">Asked {date(r.created_at)}{r.refund && <>, refund <Amount of={r.refund} /></>}</span></span><Tag tone={RETURN[r.state][0]}>{RETURN[r.state][1]}</Tag></div>;
 
 const WHY = ["It arrived damaged", "It is not what I ordered", "It does not work as described", "I changed my mind"];
 function ReturnDialog({ order: o, token, onClose }: { order: Order; token: string | undefined; onClose: () => void }) {

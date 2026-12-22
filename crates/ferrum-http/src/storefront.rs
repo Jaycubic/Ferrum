@@ -292,7 +292,8 @@ pub fn changed(mut response: Response) -> Response {
     response
 }
 
-/// Replaces the settings. The theme is adjusted until it can be read.
+/// Replaces the settings. The theme is adjusted until it can be read. Staff need a
+/// sign-in of the last ten minutes.
 #[utoipa::path(put, path = "/v1/settings/shop", tag = "settings",
     request_body = ShopSettings,
     params(("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
@@ -309,7 +310,7 @@ pub async fn put_settings(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
     const OP: &str = "settings.shop.put";
-    let scope = auth.require(SETTINGS_WRITE)?;
+    let scope = auth.require_fresh(SETTINGS_WRITE)?;
     let key = idempotency_key(&headers)?;
     let body = read(body)?;
     let settings = parse::<ShopSettings>(&body)?.checked()?;
