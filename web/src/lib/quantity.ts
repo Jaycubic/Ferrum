@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Money, PriceTier } from "@ferrum/client";
+import type { Money, PriceTier } from "@lynerrum/client";
 
 /** The nearest quantity that can be sold: whole packs, rounded up, within stock. */
 export function snap(wanted: number, pack: number, available: number): number {

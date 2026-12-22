@@ -1,4 +1,4 @@
-# Ferrum web
+# Lynerrum web
 
 One Vite project with four pages. Each is a small React application with its own address.
 
@@ -13,7 +13,7 @@ One Vite project with four pages. Each is a small React application with its own
 ```sh
 npm ci --ignore-scripts
 npm run dev                                     # with the mock server and invented data
-FERRUM_API=http://127.0.0.1:8080 npm run dev    # with a real server
+LYNERRUM_API=http://127.0.0.1:8080 npm run dev    # with a real server
 npm run check                                   # types, lint, unit tests, build, size limits
 npm run e2e                                     # journeys and accessibility, on a phone and a desktop
 E2E_BASE_URL=http://127.0.0.1:8080 npm run e2e  # the same against a server with the same demo data
@@ -43,9 +43,9 @@ Logins for the mock are in [mock/README.md](mock/README.md).
 
 | Mark | Put here |
 |---|---|
-| `<!--ferrum:head-->` to `<!--/ferrum:head-->` | `<title>`, description, canonical, Open Graph and JSON-LD |
-| `<!--ferrum:body-->` inside `#root` | HTML for search engines. React replaces it |
-| `<!--ferrum:data-->` | `<script type="application/json" id="ferrum-data">{"/shop/info": …}</script>` with every `<` written as `\u003c`. The keys are API paths; the page does not ask for them again. In a panel, `"panel": {"origins": […]}` too |
+| `<!--lynerrum:head-->` to `<!--/lynerrum:head-->` | `<title>`, description, canonical, Open Graph and JSON-LD |
+| `<!--lynerrum:body-->` inside `#root` | HTML for search engines. React replaces it |
+| `<!--lynerrum:data-->` | `<script type="application/json" id="lynerrum-data">{"/shop/info": …}</script>` with every `<` written as `\u003c`. The keys are API paths; the page does not ask for them again. In a panel, `"panel": {"origins": […]}` too |
 
 `mock/serve.ts` does all of this with the server's exact policies, so the tests meet them too.
 

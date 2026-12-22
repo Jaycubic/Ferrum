@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A tax invoice as Indian buyers expect it. It prints on one A4 page.
-import type { Invoice } from "@ferrum/client";
+import type { Invoice } from "@lynerrum/client";
 import { date } from "../lib/dates";
 import { stateName } from "../lib/india";
 import { format, percent } from "../lib/money";

@@ -11,7 +11,7 @@ from client import Client
 from routes import Routes
 
 ATTACKS = []
-# The console answers only at its own name, which with-ferrum.sh sets.
+# The console answers only at its own name, which with-lynerrum.sh sets.
 CONSOLE = "console.localhost"
 
 
@@ -61,7 +61,7 @@ class Shop:
         if value:
             return value
         if self.target.demo.get("minimal"):
-            raise NotBuilt("`ferrum demo` does not exist yet")
+            raise NotBuilt("`lynerrum demo` does not exist yet")
         raise Broken(f"the demo data has no `{name}`: see docs/operations/demo-data.md")
 
     def variants(self):

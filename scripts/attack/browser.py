@@ -29,7 +29,7 @@ def headers_of_pages(target):
     """Pages carry a strict content policy, above all the checkout"""
     page = target.a.call("GET", "/", headers={"Accept": "text/html"})
     if page.status == 404 or "html" not in (page.header("content-type") or ""):
-        raise NotBuilt("Ferrum does not serve the web interface yet")
+        raise NotBuilt("Lynerrum does not serve the web interface yet")
     hidden = target.a.call("GET", "/operator", headers={"Accept": "text/html"})
     hold(hidden.status == 404, f"the operator's page exists at a shop's address: {hidden}")
     for path in ("/", "/checkout", "/cart", "/desk", "/trade-desk", "/operator"):
@@ -73,7 +73,7 @@ def cookie_flags(target):
 
 @attack("T15", "/shop/cart")
 def planted_cookie(target):
-    """A cookie that Ferrum did not make is not taken over"""
+    """A cookie that Lynerrum did not make is not taken over"""
     real = target.a.cart(target.a.variants()[0])[1]
     name = real.split("=")[0]
     planted = f"{name}=planted-{'x' * 40}"

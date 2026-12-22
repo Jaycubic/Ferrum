@@ -18,12 +18,12 @@ class CheckModules(unittest.TestCase):
             return check(root)
 
     def test_own_schema_is_fine(self):
-        self.assertEqual([], self.found({"ferrum-stock/src/a.rs": 'q("SELECT 1 FROM stock.pool");'}))
+        self.assertEqual([], self.found({"lynerrum-stock/src/a.rs": 'q("SELECT 1 FROM stock.pool");'}))
 
     def test_another_modules_table_is_found_with_its_line(self):
-        found = self.found({"ferrum-orders/src/a.rs": 'fn f() {\n  q(\n    "SELECT 1\n     FROM stock.pool");\n}'})
+        found = self.found({"lynerrum-orders/src/a.rs": 'fn f() {\n  q(\n    "SELECT 1\n     FROM stock.pool");\n}'})
         self.assertEqual(1, len(found))
-        self.assertIn("a.rs:4: ferrum-orders names `stock`", found[0])
+        self.assertIn("a.rs:4: lynerrum-orders names `stock`", found[0])
 
     def test_raw_strings_joins_calls_and_quotes(self):
         for sql in (
@@ -34,7 +34,7 @@ class CheckModules(unittest.TestCase):
             '"INSERT INTO pricing . quote VALUES (1)"',
         ):
             with self.subTest(sql):
-                self.assertEqual(1, len(self.found({"ferrum-orders/src/a.rs": f"q({sql});"})))
+                self.assertEqual(1, len(self.found({"lynerrum-orders/src/a.rs": f"q({sql});"})))
 
     def test_code_comments_and_names_of_events_are_not_sql(self):
         source = """
@@ -44,23 +44,23 @@ class CheckModules(unittest.TestCase):
             const OP: &str = "stock.receive";
             tracing::info!("payments.paid"); const MAKE: &str = "catalog.create";
         """
-        self.assertEqual([], self.found({"ferrum-trade/src/a.rs": source}))
+        self.assertEqual([], self.found({"lynerrum-trade/src/a.rs": source}))
 
     def test_tests_and_the_benchmark_may_look_anywhere(self):
         sql = 'q("SELECT 1 FROM stock.pool");'
         self.assertEqual([], self.found({
-            "ferrum-orders/tests/a.rs": sql,
-            "ferrum-orders/src/b.rs": "#[cfg(test)]\nmod tests {\n" + sql + "}",
-            "ferrum-bench/src/main.rs": sql,
+            "lynerrum-orders/tests/a.rs": sql,
+            "lynerrum-orders/src/b.rs": "#[cfg(test)]\nmod tests {\n" + sql + "}",
+            "lynerrum-bench/src/main.rs": sql,
         }))
 
     def test_sql_files_are_read_whole(self):
-        found = self.found({"ferrum-http/src/a.sql": "-- journal.seal\nTABLE catalog.product;"})
+        found = self.found({"lynerrum-http/src/a.sql": "-- journal.seal\nTABLE catalog.product;"})
         self.assertEqual(1, len(found))
         self.assertIn("a.sql:2", found[0])
 
     def test_the_foundation_is_shared(self):
-        self.assertEqual([], self.found({"ferrum-trade/src/a.rs": 'q("SELECT 1 FROM platform.setting");'}))
+        self.assertEqual([], self.found({"lynerrum-trade/src/a.rs": 'q("SELECT 1 FROM platform.setting");'}))
 
 
 if __name__ == "__main__":

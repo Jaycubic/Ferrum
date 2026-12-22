@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Ferrum, ProblemError } from "../../clients/ts/src/client.ts";
+import { Lynerrum, ProblemError } from "../../clients/ts/src/client.ts";
 import type { Media, Money } from "../../clients/ts/src/contract.ts";
 import { sheet } from "./style.ts";
 
@@ -24,7 +24,7 @@ export function money({ amount, currency }: Money): string {
   return `${amount < 0 ? "\u2212" : ""}${symbol}${grouped.format((size - rest) / unit)}${rest ? `.${String(rest).padStart(places, "0")}` : ""}`;
 }
 
-const CHANGED = "ferrum-cart-changed";
+const CHANGED = "lynerrum-cart-changed";
 /** The parts of a page tell each other that the cart changed. */
 export const tell = (): void => { window.dispatchEvent(new CustomEvent(CHANGED)); };
 
@@ -33,7 +33,7 @@ export function web(url: string, base: string): string | null {
   try { const to = new URL(url, base); return to.protocol === "https:" || to.protocol === "http:" ? to.href : null; } catch { return null; }
 }
 
-export abstract class FerrumElement extends HTMLElement {
+export abstract class LynerrumElement extends HTMLElement {
   static observedAttributes = ["shop", "token", "slug", "variant"];
   protected readonly root = this.attachShadow({ mode: "open" });
   protected readonly hears: boolean = false;
@@ -48,7 +48,7 @@ export abstract class FerrumElement extends HTMLElement {
 
   protected get shop(): string { return (this.getAttribute("shop") ?? "").replace(/\/+$/, ""); }
   protected get ready(): boolean { return true; }
-  protected get api(): Ferrum { return new Ferrum({ baseUrl: this.shop, embedToken: this.getAttribute("token") ?? undefined }); }
+  protected get api(): Lynerrum { return new Lynerrum({ baseUrl: this.shop, embedToken: this.getAttribute("token") ?? undefined }); }
   protected image(media: Media | null | undefined): HTMLElement {
     const src = media && web(media.url, this.shop || location.href);
     return src ? h("img", { class: "pic", src, alt: media.alt, width: media.width, height: media.height, loading: "lazy" }) : h("span", { class: "pic" });
@@ -71,7 +71,7 @@ export abstract class FerrumElement extends HTMLElement {
     } catch (error) {
       if (run.signal.aborted) return;
       this.root.replaceChildren(h("div", { class: "box in" }, h("p", { role: "alert" }, say(error)), h("button", { type: "button", onclick: () => this.refresh() }, "Try again")));
-      this.dispatchEvent(new CustomEvent("ferrum-error", { detail: error, bubbles: true, composed: true }));
+      this.dispatchEvent(new CustomEvent("lynerrum-error", { detail: error, bubbles: true, composed: true }));
     }
   }
   protected abstract view(signal: AbortSignal): Promise<Node[]>;

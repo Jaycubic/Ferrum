@@ -75,8 +75,8 @@ class Client:
         """`body` is bytes, sent as they are, or anything else, sent as JSON.
         A header with the value None is left out.
 
-        Ferrum trusts this machine as its proxy, so each call can come from another
-        `address`. When Ferrum asks to wait, a `patient` call waits and tries again:
+        Lynerrum trusts this machine as its proxy, so each call can come from another
+        `address`. When Lynerrum asks to wait, a `patient` call waits and tries again:
         limits have attacks of their own."""
         if patient:
             for _ in range(5):

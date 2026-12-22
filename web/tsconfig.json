@@ -6,8 +6,8 @@
     "verbatimModuleSyntax": true, "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true,
     "erasableSyntaxOnly": true,
     "paths": {
-      "@ferrum/client": ["../clients/ts/src/index.ts"],
-      "@ferrum/client/*": ["../clients/ts/src/*.ts"]
+      "@lynerrum/client": ["../clients/ts/src/index.ts"],
+      "@lynerrum/client/*": ["../clients/ts/src/*.ts"]
     }
   },
   "include": ["src", "mock", "test", "e2e", "*.ts"]

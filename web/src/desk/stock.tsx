@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Location, StockRow } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+import type { Location, StockRow } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { useState } from "react";
 import { useGet, useList, useSend } from "../lib/api";
 import { isPincode, misplaced, stateName, STATES } from "../lib/india";

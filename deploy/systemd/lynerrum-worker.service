@@ -1,0 +1,60 @@
+# Lynerrum's worker: webhooks, mail, refunds, expired holds. Install: docs/operations/install.md
+[Unit]
+Description=Lynerrum worker
+Documentation=https://github.com/Jaycubic/lynerrum
+After=network-online.target postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=5min
+StartLimitBurst=10
+
+[Service]
+ExecStart=/usr/local/bin/lynerrum worker
+# systemd reads the files as root and gives only this service a private copy.
+LoadCredential=worker_url:/etc/lynerrum/secrets/worker_url
+LoadCredential=master_key:/etc/lynerrum/secrets/master_key
+Environment=LYNERRUM_WORKER_URL_FILE=%d/worker_url
+Environment=LYNERRUM_MASTER_KEY_FILE=%d/master_key
+Environment=LYNERRUM_LOG=info
+# How mail is sent: LYNERRUM_MAIL, LYNERRUM_MAIL_FROM, LYNERRUM_SMTP_HOST, LYNERRUM_SMTP_USER.
+EnvironmentFile=-/etc/lynerrum/mail.env
+LoadCredential=smtp_password:/etc/lynerrum/secrets/smtp_password
+Environment=LYNERRUM_SMTP_PASSWORD_FILE=%d/smtp_password
+Restart=on-failure
+RestartSec=2s
+# It finishes the job it is doing.
+TimeoutStopSec=30s
+MemoryMax=1G
+TasksMax=200
+
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

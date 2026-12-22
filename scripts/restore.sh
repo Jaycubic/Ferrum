@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Puts a copy made by backup.sh into a NEW database and checks every row count.
-#   FERRUM_ADMIN_URL=postgres://postgres:...@host/postgres \
+#   LYNERRUM_ADMIN_URL=postgres://postgres:...@host/postgres \
 #       scripts/restore.sh <file.dump> <name of the new database>
-# FERRUM_ADMIN_URL_FILE may name a file that holds the address instead.
+# LYNERRUM_ADMIN_URL_FILE may name a file that holds the address instead.
 # It never writes into a database that exists. When the new one is good, point
-# Ferrum at it, and delete the old one later: docs/operations/backup-and-restore.md.
+# Lynerrum at it, and delete the old one later: docs/operations/backup-and-restore.md.
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
     echo "usage: scripts/restore.sh <file.dump> <new database>" >&2
     exit 2
 fi
-if [ -n "${FERRUM_ADMIN_URL_FILE:-}" ]; then
-    FERRUM_ADMIN_URL=$(cat "$FERRUM_ADMIN_URL_FILE")
+if [ -n "${LYNERRUM_ADMIN_URL_FILE:-}" ]; then
+    LYNERRUM_ADMIN_URL=$(cat "$LYNERRUM_ADMIN_URL_FILE")
 fi
-: "${FERRUM_ADMIN_URL:?set FERRUM_ADMIN_URL to an administrator of PostgreSQL}"
+: "${LYNERRUM_ADMIN_URL:?set LYNERRUM_ADMIN_URL to an administrator of PostgreSQL}"
 dump=$1 database=$2 base=${1%.dump}
 if ! [[ $database =~ ^[a-z][a-z0-9_]{0,62}$ ]]; then
     echo "the name of a database here has lower-case letters, digits and _" >&2
@@ -38,7 +38,7 @@ hide_password() {
         export PGPASSWORD
     fi
 }
-hide_password "$FERRUM_ADMIN_URL"
+hide_password "$LYNERRUM_ADMIN_URL"
 server=${address%%\?*}
 options=${address#"$server"}
 server=${server%/*}
@@ -49,17 +49,17 @@ if [ "$(admin "$address" -c "SELECT 1 FROM pg_database WHERE datname = '$databas
 fi
 # Also every other role that owns something in the copy.
 owners=$(pg_restore --schema-only --file=- "$dump" | sed -nE 's/^ALTER .* OWNER TO ([a-z_]+);$/\1/p' | sort -u)
-for role in ferrum_app ferrum_worker $owners; do
+for role in lynerrum_app lynerrum_worker $owners; do
     if [ "$(admin "$address" -c "SELECT 1 FROM pg_roles WHERE rolname = '$role'")" != 1 ]; then
-        echo "the role $role is missing: run crates/ferrum-db/roles.sql first" >&2
+        echo "the role $role is missing: run crates/lynerrum-db/roles.sql first" >&2
         exit 1
     fi
 done
 
-admin "$address" -c "CREATE DATABASE $database OWNER ferrum_owner" \
+admin "$address" -c "CREATE DATABASE $database OWNER lynerrum_owner" \
     -c "REVOKE ALL ON DATABASE $database FROM PUBLIC" \
-    -c "GRANT CONNECT ON DATABASE $database TO ferrum_app, ferrum_worker"
-for role in ferrum_console ferrum_backup; do
+    -c "GRANT CONNECT ON DATABASE $database TO lynerrum_app, lynerrum_worker"
+for role in lynerrum_console lynerrum_backup; do
     if [ "$(admin "$address" -c "SELECT 1 FROM pg_roles WHERE rolname = '$role'")" = 1 ]; then
         admin "$address" -c "GRANT CONNECT ON DATABASE $database TO $role"
     fi

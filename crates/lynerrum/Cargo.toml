@@ -1,0 +1,45 @@
+[package]
+name = "lynerrum"
+description = "The Lynerrum server, its worker and its administration commands."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+clap.workspace = true
+lynerrum-catalog.workspace = true
+lynerrum-db.workspace = true
+lynerrum-http.workspace = true
+lynerrum-identity.workspace = true
+lynerrum-journal.workspace = true
+lynerrum-kernel.workspace = true
+lynerrum-net.workspace = true
+lynerrum-orders.workspace = true
+lynerrum-payments.workspace = true
+lynerrum-pricing.workspace = true
+lynerrum-stock.workspace = true
+lynerrum-storefront.workspace = true
+lynerrum-tenancy.workspace = true
+lynerrum-trade.workspace = true
+lynerrum-vault.workspace = true
+lettre.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["net", "signal", "sync"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+lynerrum-db = { workspace = true, features = ["test-support"] }
+lynerrum-net = { workspace = true, features = ["test-support"] }
+sqlx.workspace = true
+tokio = { workspace = true, features = ["io-util", "process"] }
+
+[lints]
+workspace = true

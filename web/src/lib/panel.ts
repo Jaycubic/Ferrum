@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Desk and Trade inside a frame of another site. The rules are in docs/embedding.md. Everything
 // that arrives here may come from an attacker, so each message is checked field by field.
-import type { HostToPanel, PanelToHost } from "@ferrum/client";
+import type { HostToPanel, PanelToHost } from "@lynerrum/client";
 
 export const PANEL_BASE = "/panel/";
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
@@ -30,10 +30,10 @@ export function routeOf(path: unknown, base: string): string | null {
 export function readHost(data: unknown): HostToPanel | null {
   if (typeof data !== "object" || data === null) return null;
   const m = data as Record<string, unknown>;
-  if (m["ferrum"] !== 1) return null;
-  if (m["type"] === "session") { const t = m["token"]; return typeof t === "string" && /^[\w.~+/=:-]{16,4096}$/.test(t) ? { ferrum: 1, type: "session", token: t } : null; }
-  if (m["type"] === "mode") return m["mode"] === "light" || m["mode"] === "dark" ? { ferrum: 1, type: "mode", mode: m["mode"] } : null;
-  if (m["type"] === "open") return typeof m["path"] === "string" ? { ferrum: 1, type: "open", path: m["path"] } : null;
+  if (m["lynerrum"] !== 1) return null;
+  if (m["type"] === "session") { const t = m["token"]; return typeof t === "string" && /^[\w.~+/=:-]{16,4096}$/.test(t) ? { lynerrum: 1, type: "session", token: t } : null; }
+  if (m["type"] === "mode") return m["mode"] === "light" || m["mode"] === "dark" ? { lynerrum: 1, type: "mode", mode: m["mode"] } : null;
+  if (m["type"] === "open") return typeof m["path"] === "string" ? { lynerrum: 1, type: "open", path: m["path"] } : null;
   return null;
 }
 

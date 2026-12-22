@@ -6,9 +6,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Read into a variable first: a failure of cargo must not look like "not found".
-tree=$(cargo tree --locked -p ferrum -e normal,build,features)
-grep -q 'ferrum-db feature "default"\|ferrum-db v' <<<"$tree" || {
-    echo "ferrum-db is not in the list, so this check no longer checks anything" >&2
+tree=$(cargo tree --locked -p lynerrum -e normal,build,features)
+grep -q 'lynerrum-db feature "default"\|lynerrum-db v' <<<"$tree" || {
+    echo "lynerrum-db is not in the list, so this check no longer checks anything" >&2
     exit 1
 }
 if grep -n 'test-support' <<<"$tree"; then

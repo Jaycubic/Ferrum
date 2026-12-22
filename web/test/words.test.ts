@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ProblemError } from "@ferrum/client";
+import { ProblemError } from "@lynerrum/client";
 import { expect, test } from "vitest";
 import { ago, date, dayStart, moment, rangeProblem, shortDate, weekday } from "../src/lib/dates";
 import { isGstin, isPhone, isPincode, misplaced, stateFits, STATES } from "../src/lib/india";

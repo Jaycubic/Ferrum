@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// <ferrum-product>, <ferrum-price> and <ferrum-cart>. Each takes `shop` and `token`.
+// <lynerrum-product>, <lynerrum-price> and <lynerrum-cart>. Each takes `shop` and `token`.
 import * as shop from "../../clients/ts/src/shop.ts";
 import type { Cart, CartLine, ShopProduct, ShopVariant } from "../../clients/ts/src/contract.ts";
-import { FerrumElement, h, money, say, tell, web } from "./base.ts";
+import { LynerrumElement, h, money, say, tell, web } from "./base.ts";
 
 const priceLines = (v: ShopVariant): Node[] => [
   h("p", { class: "price" }, money(v.price)),
@@ -10,16 +10,16 @@ const priceLines = (v: ShopVariant): Node[] => [
 ];
 const chosen = (p: ShopProduct, id: string | null) => p.variants.find((v) => v.id === id || v.sku === id) ?? p.variants.find((v) => v.active && v.stock.available > 0) ?? p.variants[0];
 
-abstract class OfProduct extends FerrumElement { protected override get ready(): boolean { return this.hasAttribute("slug"); } }
+abstract class OfProduct extends LynerrumElement { protected override get ready(): boolean { return this.hasAttribute("slug"); } }
 
-class FerrumPrice extends OfProduct {
+class LynerrumPrice extends OfProduct {
   protected async view(signal: AbortSignal): Promise<Node[]> {
     const p = await this.api.send(shop.product(this.getAttribute("slug") ?? ""), { signal }), v = chosen(p, this.getAttribute("variant"));
     return v ? priceLines(v) : [h("p", { class: "soft" }, "Not for sale now")];
   }
 }
 
-class FerrumProduct extends OfProduct {
+class LynerrumProduct extends OfProduct {
   protected async view(signal: AbortSignal): Promise<Node[]> {
     const p = await this.api.send(shop.product(this.getAttribute("slug") ?? ""), { signal });
     let now = chosen(p, this.getAttribute("variant"));
@@ -40,7 +40,7 @@ class FerrumProduct extends OfProduct {
           await this.api.send(shop.setLine(v.id, Math.min(left, had + wanted)));
           said.textContent = had + wanted > left ? `All ${left} are in your cart.` : `${wanted} added to your cart.`;
           tell();
-          this.dispatchEvent(new CustomEvent("ferrum-added", { detail: { variant_id: v.id, sku: v.sku, quantity: wanted }, bubbles: true, composed: true }));
+          this.dispatchEvent(new CustomEvent("lynerrum-added", { detail: { variant_id: v.id, sku: v.sku, quantity: wanted }, bubbles: true, composed: true }));
         } catch (error) { said.className = "bad"; said.textContent = say(error); }
         add.disabled = false;
       };
@@ -52,7 +52,7 @@ class FerrumProduct extends OfProduct {
   }
 }
 
-class FerrumCart extends FerrumElement {
+class LynerrumCart extends LynerrumElement {
   protected override readonly hears = true;
   protected async view(signal: AbortSignal): Promise<Node[]> { return this.#draw(await this.api.send(shop.cart(), { signal })); }
   #draw(cart: Cart): Node[] {
@@ -74,6 +74,6 @@ class FerrumCart extends FerrumElement {
   }
 }
 
-const parts: [string, CustomElementConstructor][] = [["ferrum-price", FerrumPrice], ["ferrum-product", FerrumProduct], ["ferrum-cart", FerrumCart]];
+const parts: [string, CustomElementConstructor][] = [["lynerrum-price", LynerrumPrice], ["lynerrum-product", LynerrumProduct], ["lynerrum-cart", LynerrumCart]];
 // Two copies of this file on one page must not stop the page.
 for (const [name, part] of parts) if (!customElements.get(name)) customElements.define(name, part);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Order } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { Order } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useGet, useSend } from "../lib/api";

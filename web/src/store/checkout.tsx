@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Guest checkout on one page. What the buyer typed stays, whatever the server answers.
-import { mayRepeat, ProblemError, type Cart, type CheckoutRequest, type CheckoutResult, type Money, type PaymentMethod, type Quote } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import { mayRepeat, ProblemError, type Cart, type CheckoutRequest, type CheckoutResult, type Money, type PaymentMethod, type Quote } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";

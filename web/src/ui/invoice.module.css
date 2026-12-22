@@ -1,17 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-only. Always ink on paper, also in dark mode. */
-.tools{margin-bottom:var(--fe-4)}
-.sheet{background:#fff;color:#16202b;padding:clamp(1rem,4vw,3rem);max-width:60rem;border:1px solid var(--fe-line);display:grid;gap:var(--fe-6);font-size:var(--fe-text-sm)}
-.sheet header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--fe-4);border-bottom:3px solid #16202b;padding-bottom:var(--fe-4)}
-.sheet h1{font-size:var(--fe-text-xl);font-stretch:115%}
-.sheet h2{font-size:var(--fe-text-md);margin-bottom:var(--fe-1)}
-.sheet dl{display:grid;grid-template-columns:auto auto;gap:0 var(--fe-4)}
+.tools{margin-bottom:var(--ly-4)}
+.sheet{background:#fff;color:#16202b;padding:clamp(1rem,4vw,3rem);max-width:60rem;border:1px solid var(--ly-line);display:grid;gap:var(--ly-6);font-size:var(--ly-text-sm)}
+.sheet header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--ly-4);border-bottom:3px solid #16202b;padding-bottom:var(--ly-4)}
+.sheet h1{font-size:var(--ly-text-xl);font-stretch:115%}
+.sheet h2{font-size:var(--ly-text-md);margin-bottom:var(--ly-1)}
+.sheet dl{display:grid;grid-template-columns:auto auto;gap:0 var(--ly-4)}
 .sheet dd{text-align:right;font-weight:600}
-.parties{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:var(--fe-6)}
+.parties{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:var(--ly-6)}
 .scroll{overflow-x:auto}
 .sheet table{width:100%;border-collapse:collapse;font-stretch:88%}
-.sheet th,.sheet td{padding:var(--fe-2);border-bottom:1px solid #cfd6dd;text-align:right;white-space:nowrap}
+.sheet th,.sheet td{padding:var(--ly-2);border-bottom:1px solid #cfd6dd;text-align:right;white-space:nowrap}
 .sheet :is(th,td):first-child{text-align:left;padding-left:0;white-space:normal;min-width:10rem}
 .sheet :is(th,td):last-child{padding-right:0}
 .sheet tfoot :is(th,td){border-bottom:3px solid #16202b;border-top:1px solid #16202b;font-weight:600}
-.sheet+.sheet{margin-top:var(--fe-6)}
+.sheet+.sheet{margin-top:var(--ly-6)}
 @media print{.sheet{border:0;padding:0;max-width:none}.sheet+.sheet{margin:0;break-before:page}}

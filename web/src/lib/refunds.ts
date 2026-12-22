@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A refund is done only when the worker has sent it. Until then the order's money does not change, and only its
 // history tells that one was asked for. These are the beginnings of the server's own sentences.
-import type { Order, Return } from "@ferrum/client";
+import type { Order, Return } from "@lynerrum/client";
 import type { Tone } from "../ui/kit";
 import { RETURN } from "./states";
 

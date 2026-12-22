@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { StaffSession } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+import type { StaffSession } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -23,7 +23,7 @@ export function SignIn() {
   const form = useForm({ email: "", password: "", code: "" }, (v) => ({ email: !isEmail(v.email.trim()) && "Type your work email.", password: !v.password && "Type your password.", code: step === "code" && code(v.code) }));
   const send = useSend(staff.signIn, { done: (s) => client.setQueryData(keyOf(staff.session()), s), failed: (e) => { if (hasCode(e, "code_required")) setStep("code"); } });
   return (
-    <Gate brand="Ferrum Desk" title="Sign in">
+    <Gate brand="Lynerrum Desk" title="Sign in">
       <form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ email: v.email.trim(), password: v.password, ...(step === "code" ? { code: v.code.trim() } : {}) }))}>
         {step === "password" ? <><TextField label="Email" type="email" autoComplete="username" autoFocus {...form.bind("email")} /><TextField label="Password" type="password" autoComplete="current-password" {...form.bind("password")} /></>
           : <TextField key="code" label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" autoFocus hint="Lost your phone? Use one of your recovery codes." {...form.bind("code")} />}
@@ -40,7 +40,7 @@ export function Invite() {
   const form = useForm({ password: "", again: "" }, (v) => ({ password: v.password.length < 12 && "Use at least 12 letters. A short sentence works well.", again: v.again !== v.password && "The two do not match." }));
   const send = useSend(staff.acceptInvite, { done: (s) => { client.setQueryData(keyOf(staff.session()), s); void go("/security", { replace: true }); } });
   return (
-    <Gate brand="Ferrum Desk" title="Join the shop">
+    <Gate brand="Lynerrum Desk" title="Join the shop">
       <p>Choose a password. Next, you connect an authenticator app.</p>
       <form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run(token, v.password))}>
         <TextField label="New password" type="password" autoComplete="new-password" hint="12 letters or more." {...form.bind("password")} /><TextField label="New password again" type="password" autoComplete="new-password" {...form.bind("again")} />

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Cart, CartLine, Quote } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { Cart, CartLine, Quote } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Everything the shop has, in one file, for an owner who moves away or keeps a copy.
-import * as staff from "@ferrum/client/staff";
-import type { Takeout } from "@ferrum/client/staff";
+import * as staff from "@lynerrum/client/staff";
+import type { Takeout } from "@lynerrum/client/staff";
 import { useEffect, useState } from "react";
 import { keyOf, queries, useGet, useSend } from "../lib/api";
 import { isoDay, moment } from "../lib/dates";

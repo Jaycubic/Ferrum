@@ -10,7 +10,7 @@ export const options = {
       preAllocatedVUs: 40, maxVUs: 120,
     },
   },
-  thresholds: { ...thresholds({ cart: 400, checkout: 1000, pay: 800, receipt: 300 }), ferrum_orders: ["count>0"] },
+  thresholds: { ...thresholds({ cart: 400, checkout: 1000, pay: 800, receipt: 300 }), lynerrum_orders: ["count>0"] },
   summaryTrendStats: ["med", "p(95)", "p(99)", "max"],
 };
 

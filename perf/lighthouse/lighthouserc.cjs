@@ -6,8 +6,8 @@ const error = (limit) => ["error", limit];
 module.exports = {
   ci: {
     collect: {
-      url: JSON.parse(process.env.FERRUM_PAGES),
-      numberOfRuns: process.env.FERRUM_LOAD === "long" ? 5 : 3,
+      url: JSON.parse(process.env.LYNERRUM_PAGES),
+      numberOfRuns: process.env.LYNERRUM_LOAD === "long" ? 5 : 3,
       settings: { chromeFlags: "--headless=new", onlyCategories: ["performance", "accessibility", "best-practices", "seo"] },
     },
     assert: {
@@ -24,6 +24,6 @@ module.exports = {
       },
     },
     // Results stay with the job. Nothing is sent to a public server.
-    upload: { target: "filesystem", outputDir: process.env.FERRUM_RESULTS },
+    upload: { target: "filesystem", outputDir: process.env.LYNERRUM_RESULTS },
   },
 };

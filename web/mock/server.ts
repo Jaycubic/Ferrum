@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// ferrum-mock: answers every route of contract.ts from memory, for development and tests.
+// lynerrum-mock: answers every route of contract.ts from memory, for development and tests.
 // It is never part of a build. See README.md for the sign-in details and the ways to cause trouble.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -286,7 +286,7 @@ on("DELETE", "/shop/me", (c) => { me(c); sessions.delete(c.sid); return new Repl
 
 // ---- staff
 const desk = new Map<string, { id: string; fresh: number }>();
-const PASSWORD = "ferrum-demo", CODE = "123456";
+const PASSWORD = "lynerrum-demo", CODE = "123456";
 /** Signing in counts as fresh. MOCK_FRESH=0 lets a test see the question. */
 const FRESH = Number(process.env["MOCK_FRESH"] ?? 600_000);
 function staffOf(c: Ctx, need?: string): Staff {
@@ -309,7 +309,7 @@ on("POST", "/v1/session", (c) => {
 on("POST", "/v1/session/fresh", (c) => { const s = desk.get(c.sid), who = staffOf(c); if (c.body["password"] !== PASSWORD || (who.two_factor && c.body["code"] !== CODE)) fail(401, "wrong_credentials", "The password or the code is not right."); if (s) s.fresh = Date.now() + 600_000; return sessionOf(c); }, false);
 on("GET", "/v1/session", sessionOf);
 on("DELETE", "/v1/session", (c) => { desk.delete(c.sid); return new Reply(204); });
-on("POST", "/v1/session/two-factor", (c) => { const who = staffOf(c); known(who, c); return { secret: "JBSWY3DPEHPK3PXP", uri: `otpauth://totp/${encodeURIComponent(`${db.shop.name}:${who.email}`)}?secret=JBSWY3DPEHPK3PXP&issuer=Ferrum` }; }, false);
+on("POST", "/v1/session/two-factor", (c) => { const who = staffOf(c); known(who, c); return { secret: "JBSWY3DPEHPK3PXP", uri: `otpauth://totp/${encodeURIComponent(`${db.shop.name}:${who.email}`)}?secret=JBSWY3DPEHPK3PXP&issuer=Lynerrum` }; }, false);
 on("POST", "/v1/session/password", (c) => { known(staffOf(c), c); strong(c.body["new_password"]); return sessionOf(c); }, false);
 on("POST", "/v1/session/two-factor/confirm", (c) => { const who = staffOf(c); if (c.body["code"] !== CODE) fail(422, "wrong_code", "That code is not right. Check the clock on your phone."); who.two_factor = true; return { recovery_codes: Array.from({ length: 8 }, () => randomBytes(5).toString("hex")) }; }, false);
 on("POST", "/v1/invites/:token", (c) => { if (c.p[0] !== "demo") fail(404, "not_found", "This invitation has ended. Ask for a new one."); strong(c.body["password"]); const who = db.staff[1]; if (who) desk.set(c.sid, { id: who.id, fresh: Date.now() + FRESH }); return sessionOf(c); }, false);
@@ -319,7 +319,7 @@ v1("POST", "/staff", "staff:manage", (c) => { fresh(c); const s: Staff = { id: r
 v1("PUT", "/staff/:id", "staff:manage", (c) => { fresh(c); const s = db.staff.find((x) => x.id === c.p[0]) ?? fail(404, "not_found", "No such person."); return Object.assign(s, c.body); });
 let keys = [{ id: db.uid("key-1"), label: "Accounting export", permissions: ["orders:read", "reports:read"], created_at: db.ago(60), last_four: "9f2c" }];
 v1("GET", "/api-keys", "settings:read", () => keys);
-v1("POST", "/api-keys", "settings:write", (c) => { fresh(c); const key = `fe_test_${randomBytes(20).toString("hex")}`, id = randomUUID(); keys.push({ id, label: text(c.body["label"]), permissions: c.body["permissions"] as string[], created_at: now(), last_four: key.slice(-4) }); return new Reply(201, { id, key }); });
+v1("POST", "/api-keys", "settings:write", (c) => { fresh(c); const key = `ly_test_${randomBytes(20).toString("hex")}`, id = randomUUID(); keys.push({ id, label: text(c.body["label"]), permissions: c.body["permissions"] as string[], created_at: now(), last_four: key.slice(-4) }); return new Reply(201, { id, key }); });
 v1("DELETE", "/api-keys/:id", "settings:write", (c) => { keys = keys.filter((k) => k.id !== c.p[0]); return new Reply(204); });
 
 // ---- desk: catalogue
@@ -518,7 +518,7 @@ v1("GET", "/settings/shop", "settings:read", () => { const { logo, home, ...rest
 v1("PUT", "/settings/shop", "settings:write", (c) => { fresh(c); const legal = c.body["legal"] as typeof db.legal; for (const k of ["business_name", "address", "support_email", "support_phone", "grievance_officer"] as const) if (!legal[k].trim() || legal[k] !== legal[k].trim()) fail(422, "invalid_body", `The body does not fit this request: \`legal.${k}\` must not be empty or have spaces around it.`); unclaimed(c.body); const { home, logo_id: _logo, ...rest } = c.body as { home: Record<string, unknown>[]; logo_id: string | null }; const pics = db.items.flatMap((i) => i.product.media); Object.assign(db.shop, rest, { home: home.map(({ media_id, ...h }) => h["type"] === "hero" ? { ...h, media: pics.find((m) => m.id === media_id) ?? null } : h) }); return c.body; });
 /** A few of the server's words are enough to show the screen. */
 function unclaimed(body: Record<string, unknown>): void {
-  const look = (field: string, value: unknown) => { const words = /(\d+ ?% off|sale ends|only \d+ left|same day delivery|limited stock)/i.exec(JSON.stringify(value ?? ""))?.[1]; if (words) fail(422, "claim_without_evidence", `\`${field}\` says "${words.toLowerCase()}". Ferrum shows such claims itself, with the evidence: discounts from the price history, low stock from a live count, and delivery dates from your delivery rules`); };
+  const look = (field: string, value: unknown) => { const words = /(\d+ ?% off|sale ends|only \d+ left|same day delivery|limited stock)/i.exec(JSON.stringify(value ?? ""))?.[1]; if (words) fail(422, "claim_without_evidence", `\`${field}\` says "${words.toLowerCase()}". Lynerrum shows such claims itself, with the evidence: discounts from the price history, low stock from a live count, and delivery dates from your delivery rules`); };
   look("tagline", body["tagline"]); (body["home"] as unknown[]).forEach((h, i) => look(`home[${i}].title`, h));
 }
 v1("GET", "/webhooks", "webhooks:manage", () => db.webhooks);
@@ -638,7 +638,7 @@ const note = (action: string, tenant_id: string | null, detail: object) => { tra
 const op = (method: string, path: string, run: Handler) => on(method, `/console${path}`, (c) => { if (!operators.has(c.sid)) fail(401, "unauthorized", "Sign in first."); return run(c); });
 on("POST", "/console/session", (c) => { if (c.body["email"] !== "operator@example.test" || c.body["password"] !== PASSWORD || c.body["code"] !== CODE) fail(401, "wrong_credentials", "The email, the password or the code is not right."); signedInAt.set(c.sid, Date.now() + (operators.has(c.sid) ? 600_000 : FRESH)); operators.add(c.sid); return OPERATOR; }, false);
 op("GET", "/session", () => OPERATOR);
-on("POST", "/console/invites/:token", (c) => { if (c.p[0] !== "demo") fail(404, "not_found", "This invitation has ended."); strong(c.body["password"]); return { secret: "JBSWY3DPEHPK3PXP", uri: "otpauth://totp/Ferrum:operator@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Ferrum" }; }, false);
+on("POST", "/console/invites/:token", (c) => { if (c.p[0] !== "demo") fail(404, "not_found", "This invitation has ended."); strong(c.body["password"]); return { secret: "JBSWY3DPEHPK3PXP", uri: "otpauth://totp/Lynerrum:operator@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Lynerrum" }; }, false);
 on("POST", "/console/invites/:token/confirm", (c) => { if (c.p[0] !== "demo") fail(404, "not_found", "This invitation has ended."); if (c.body["code"] !== CODE) fail(422, "wrong_code", "That code is not right. Check the clock on your phone."); operators.add(c.sid); signedInAt.set(c.sid, Date.now() + FRESH); return new Reply(204); }, false);
 op("GET", "/trail", (c) => page(c, trail.filter((l) => !c.q.get("tenant_id") || l.tenant_id === c.q.get("tenant_id")), 25));
 on("DELETE", "/console/session", (c) => { operators.delete(c.sid); return new Reply(204); });
@@ -648,7 +648,7 @@ op("GET", "/tenants/:id", tenantOf);
 op("POST", "/tenants", (c) => { const slug = text(c.body["slug"]); if (db.tenants.some((t) => t.slug === slug)) fail(409, "slug_taken", "Another tenant uses this short name."); const t: Tenant = { id: randomUUID(), slug, name: text(c.body["name"]), plan: text(c.body["plan"]), cell: "in-west-1", state: "active", domains: [text(c.body["host"])], created_at: now(), usage: { orders_30_days: 0, products: 0, staff: 1, storage_bytes: 0, api_requests_today: 0 }, delete_after: null, pending_domains: [] }; db.tenants.unshift(t); note("tenant.created", t.id, { slug, plan: t.plan }); return new Reply(201, { tenant: t, invite_url: `https://${t.domains[0]}/desk/invite/demo` }); });
 op("PUT", "/tenants/:id", (c) => { recent(c); const t = tenantOf(c), before = t.state; Object.assign(t, c.body); t.delete_after = t.state === "closing" ? t.delete_after ?? db.ahead(30) : null; note(before === t.state ? "tenant.changed" : before === "closing" ? "tenant.kept" : t.state === "active" ? "tenant.activated" : t.state === "closing" ? "tenant.closed" : "tenant.suspended", t.id, { plan: t.plan }); return t; });
 /** The record "arrives" between the first and the second time somebody asks. */
-op("POST", "/tenants/:id/domains", (c) => { const t = tenantOf(c), host = text(c.body["host"]), waits = t.pending_domains ?? [], verified = waits.includes(host); if (verified) { t.domains.push(host); t.pending_domains = waits.filter((h) => h !== host); note("domain.added", t.id, { host }); } else t.pending_domains = [...waits, host]; return { host, verified, txt_name: `_ferrum.${host}`, txt_value: `ferrum-verify=${t.id.replaceAll("-", "")}` }; });
+op("POST", "/tenants/:id/domains", (c) => { const t = tenantOf(c), host = text(c.body["host"]), waits = t.pending_domains ?? [], verified = waits.includes(host); if (verified) { t.domains.push(host); t.pending_domains = waits.filter((h) => h !== host); note("domain.added", t.id, { host }); } else t.pending_domains = [...waits, host]; return { host, verified, txt_name: `_lynerrum.${host}`, txt_value: `lynerrum-verify=${t.id.replaceAll("-", "")}` }; });
 op("DELETE", "/tenants/:id/domains/:host", (c) => { recent(c); const t = tenantOf(c); t.domains = t.domains.filter((d) => d !== c.p[1]); return new Reply(204); });
 op("GET", "/plans", () => db.plans);
 op("PUT", "/plans/:code", (c) => { recent(c); const p = Object.assign(db.plans.find((x) => x.code === c.p[0]) ?? fail(404, "not_found", "No such plan."), c.body as unknown as Plan); note("plan.saved", null, { code: p.code }); return p; });
@@ -669,10 +669,10 @@ export function mock(req: IncomingMessage, res: ServerResponse): void {
 }
 async function answer(req: IncomingMessage, res: ServerResponse, raw: Buffer): Promise<void> {
   const url = new URL(req.url ?? "/", "http://mock.test"), method = req.method ?? "GET";
-  let sid = /(?:^|;\s*)fe_mock=([\w-]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
+  let sid = /(?:^|;\s*)ly_mock=([\w-]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
   // A frame on another site keeps only a partitioned cookie. Browsers accept `Secure` on localhost.
   const panel = /\/panel\//.test(url.pathname + String(req.headers.referer ?? ""));
-  if (!sid) { sid = randomUUID(); res.setHeader("Set-Cookie", `fe_mock=${sid}; Path=/; HttpOnly; ${panel ? "SameSite=None; Secure; Partitioned" : "SameSite=Lax"}`); }
+  if (!sid) { sid = randomUUID(); res.setHeader("Set-Cookie", `ly_mock=${sid}; Path=/; HttpOnly; ${panel ? "SameSite=None; Secure; Partitioned" : "SameSite=Lax"}`); }
   const send = (status: number, body: unknown, type = "application/json") => { if (res.headersSent) return; res.setHeader("Cache-Control", "no-store"); res.writeHead(status, { "Content-Type": type }); res.end(body === undefined || status === 204 ? undefined : typeof body === "string" ? body : JSON.stringify(body)); };
   const slow = Number(process.env["MOCK_DELAY"] ?? 0); if (slow && !url.pathname.startsWith("/media")) await new Promise((r) => setTimeout(r, slow));
   try {

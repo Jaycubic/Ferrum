@@ -13,21 +13,21 @@ from pathlib import Path
 
 # The list in docs/architecture.md.
 OWNERS = {
-    "identity": "ferrum-identity",
-    "catalog": "ferrum-catalog",
-    "pricing": "ferrum-pricing",
-    "payments": "ferrum-payments",
-    "journal": "ferrum-journal",
-    "orders": "ferrum-orders",
-    "trade": "ferrum-trade",
-    "tenancy": "ferrum-tenancy",
-    "extensions": "ferrum-extensions",
-    "reviews": "ferrum-reviews",
-    "storefront": "ferrum-storefront",
-    "stock": "ferrum-stock",
+    "identity": "lynerrum-identity",
+    "catalog": "lynerrum-catalog",
+    "pricing": "lynerrum-pricing",
+    "payments": "lynerrum-payments",
+    "journal": "lynerrum-journal",
+    "orders": "lynerrum-orders",
+    "trade": "lynerrum-trade",
+    "tenancy": "lynerrum-tenancy",
+    "extensions": "lynerrum-extensions",
+    "reviews": "lynerrum-reviews",
+    "storefront": "lynerrum-storefront",
+    "stock": "lynerrum-stock",
 }
 # The benchmark compares ways to keep stock and is never shipped.
-EXEMPT = {"ferrum-bench"}
+EXEMPT = {"lynerrum-bench"}
 
 SQL = re.compile(
     r"\b(SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE|LOCK\s+TABLE|COPY|MERGE\s+INTO|"
@@ -63,7 +63,7 @@ def strings(source):
 def findings_in(crate, path, source):
     if path.suffix == ".sql":
         texts = [(0, source)]
-    elif crate == "ferrum-db" and path.name == "audit.rs":
+    elif crate == "lynerrum-db" and path.name == "audit.rs":
         # The audit judges the tables of every module.
         return
     else:

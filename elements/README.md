@@ -1,13 +1,13 @@
-# Ferrum elements
+# Lynerrum elements
 
-Three custom elements put a Ferrum shop inside any web page. They live in shadow DOM, so neither side changes the look of the other.
+Three custom elements put a Lynerrum shop inside any web page. They live in shadow DOM, so neither side changes the look of the other.
 
 ```html
-<script type="module" src="https://shop.example.test/elements/ferrum-elements.js"></script>
+<script type="module" src="https://shop.example.test/elements/lynerrum-elements.js"></script>
 
-<ferrum-product shop="https://shop.example.test" token="TOKEN" slug="cast-iron-tawa"></ferrum-product>
-<ferrum-price shop="https://shop.example.test" token="TOKEN" slug="cast-iron-tawa"></ferrum-price>
-<ferrum-cart shop="https://shop.example.test" token="TOKEN"></ferrum-cart>
+<lynerrum-product shop="https://shop.example.test" token="TOKEN" slug="cast-iron-tawa"></lynerrum-product>
+<lynerrum-price shop="https://shop.example.test" token="TOKEN" slug="cast-iron-tawa"></lynerrum-price>
+<lynerrum-cart shop="https://shop.example.test" token="TOKEN"></lynerrum-cart>
 ```
 
 1. In Desk, open Embedding and add the address of your website.
@@ -17,15 +17,15 @@ Three custom elements put a Ferrum shop inside any web page. They live in shadow
 | Attribute | On | Meaning |
 |---|---|---|
 | `shop` | all | Origin of the shop |
-| `token` | all | Embed token, sent as `X-Ferrum-Embed` |
+| `token` | all | Embed token, sent as `X-Lynerrum-Embed` |
 | `slug` | product, price | Web name of the product |
 | `variant` | product, price | Optional variant id or SKU |
 | `mode="dark"` | all | Dark colours |
 
-Colours come from `--ferrum-accent`, `--ferrum-on-accent`, `--ferrum-surface`, `--ferrum-sunken`, `--ferrum-ink`, `--ferrum-ink-soft`, `--ferrum-line`, `--ferrum-danger`, `--ferrum-radius` and `--ferrum-font`. Check the contrast of the ones you set.
+Colours come from `--lynerrum-accent`, `--lynerrum-on-accent`, `--lynerrum-surface`, `--lynerrum-sunken`, `--lynerrum-ink`, `--lynerrum-ink-soft`, `--lynerrum-line`, `--lynerrum-danger`, `--lynerrum-radius` and `--lynerrum-font`. Check the contrast of the ones you set.
 
-Events: `ferrum-added` (`{ variant_id, sku, quantity }`) and `ferrum-error`, both bubble. `ferrum-cart-changed` runs on `window`.
+Events: `lynerrum-added` (`{ variant_id, sku, quantity }`) and `lynerrum-error`, both bubble. `lynerrum-cart-changed` runs on `window`.
 
 If your page has a content policy, allow the shop's origin in `script-src`, `connect-src` and `img-src`. No inline style is used.
 
-`npm run check` type-checks, builds `dist/ferrum-elements.js` and fails above 45 KB compressed. To see the demo, build it here, run `npm run mock` in `web/` and open `/elements/demo/index.html`.
+`npm run check` type-checks, builds `dist/lynerrum-elements.js` and fails above 45 KB compressed. To see the demo, build it here, run `npm run mock` in `web/` and open `/elements/demo/index.html`.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Colour rules for the theme editor. The server decides; this shows the same answer early.
-import type { ShopInfo, Theme } from "@ferrum/client";
+import type { ShopInfo, Theme } from "@lynerrum/client";
 
 type Rgb = [number, number, number];
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -33,7 +33,7 @@ export function derive(accent: string): Derived | null {
   const light = until(asked, "#000000", (c) => [...LIGHT, softLight(c)]);
   const dark = until(asked, "#ffffff", (c) => [...DARK, softDark(c)]);
   const roles = (accent: string, strong: string, soft: string, on: string) =>
-    ({ "--fe-accent": accent, "--fe-accent-strong": strong, "--fe-accent-soft": soft, "--fe-on-accent": on, "--fe-focus": accent });
+    ({ "--ly-accent": accent, "--ly-accent-strong": strong, "--ly-accent-soft": soft, "--ly-on-accent": on, "--ly-focus": accent });
   return {
     light: roles(light, mix(light, "#000000", 0.35), softLight(light), "#ffffff"),
     dark: roles(dark, mix(dark, "#ffffff", 0.35), softDark(dark), "#0f161d"),
@@ -47,13 +47,13 @@ const FONTS: Record<Theme["font"], string> = {
   system: "system-ui, sans-serif",
   serif: 'Georgia, "Noto Serif Devanagari", serif',
 };
-const SAFE_NAME = /^--fe-[a-z0-9-]+$/;
+const SAFE_NAME = /^--ly-[a-z0-9-]+$/;
 const SAFE_VALUE = /^[#\w\s.,"'%()-]{1,200}$/;
 const block = (selector: string, vars: Record<string, string>) =>
   `${selector}{${Object.entries(vars).filter(([k, v]) => SAFE_NAME.test(k) && SAFE_VALUE.test(v)).map(([k, v]) => `${k}:${v}`).join(";")}}`;
 
 export function themeCss(theme: Theme, css: ShopInfo["theme_css"], scope = ":root"): string {
-  const shared = { "--fe-font": FONTS[theme.font] ?? FONTS.anek, "--fe-radius": `${Math.min(24, Math.max(0, Math.trunc(theme.radius)))}px` };
+  const shared = { "--ly-font": FONTS[theme.font] ?? FONTS.anek, "--ly-radius": `${Math.min(24, Math.max(0, Math.trunc(theme.radius)))}px` };
   const dark = scope === ":root" ? ':root[data-mode="dark"]' : `${scope}[data-mode="dark"]`;
   return block(scope, { ...shared, ...css.light }) + block(dark, { ...shared, ...css.dark });
 }
@@ -66,7 +66,7 @@ export function applyTheme(info: Pick<ShopInfo, "theme" | "theme_css">): void {
 }
 
 export type Mode = "auto" | "light" | "dark";
-const KEY = "ferrum-mode";
+const KEY = "lynerrum-mode";
 let rule: Mode = "auto";
 /** What the page around a panel asked for. It is not saved: it belongs to that page. */
 let host: Mode | null = null;

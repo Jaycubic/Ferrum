@@ -25,11 +25,11 @@ jobs:
       - uses: $/.github/actions/build
       - name: Our own attacks on a shop
         env:
-          FERRUM_KEEP_LOGS: results
-        run: scripts/with-ferrum.sh python3 scripts/attack/run.py --json results/attacks.json
+          LYNERRUM_KEEP_LOGS: results
+        run: scripts/with-lynerrum.sh python3 scripts/attack/run.py --json results/attacks.json
       - name: A backup can be restored
         if: ${{ !cancelled() }}
-        run: scripts/with-ferrum.sh scripts/restore-drill.sh
+        run: scripts/with-lynerrum.sh scripts/restore-drill.sh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -54,12 +54,12 @@ jobs:
       - uses: $/.github/actions/build
       - name: Scan
         env:
-          FERRUM_KEEP_LOGS: results
-          FERRUM_NO_LIMITS: 1
-          FERRUM_SCAN_GIGABYTES: 6
+          LYNERRUM_KEEP_LOGS: results
+          LYNERRUM_NO_LIMITS: 1
+          LYNERRUM_SCAN_GIGABYTES: 6
           SCANNER: ${{ matrix.scanner }}
           LENGTH: ${{ github.event_name == 'pull_request' && 'short' || 'long' }}
-        run: scripts/with-ferrum.sh scripts/ci/scan.sh "$SCANNER" results "$LENGTH"
+        run: scripts/with-lynerrum.sh scripts/ci/scan.sh "$SCANNER" results "$LENGTH"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

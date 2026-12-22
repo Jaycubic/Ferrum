@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What happened, then what to do. The server's own sentence is used when it is written for people.
-import { NetworkError, ProblemError } from "@ferrum/client";
+import { NetworkError, ProblemError } from "@lynerrum/client";
 
 const TEXT: Record<string, string> = {
   busy: "Many people are ordering right now. Nothing was changed. Try again in a moment.",

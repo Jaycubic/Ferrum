@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Address } from "@ferrum/client";
+import type { Address } from "@lynerrum/client";
 import { isPhone, isPincode, misplaced, stateName, STATES } from "../lib/india";
 import { SelectField, TextField, ui, type Form } from "./kit";
 

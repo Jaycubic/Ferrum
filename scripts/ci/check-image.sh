@@ -5,7 +5,7 @@
 #   scripts/ci/check-image.sh <image>
 set -euo pipefail
 image=${1:?usage: scripts/ci/check-image.sh <image>}
-engine=${FERRUM_CONTAINER_ENGINE:-docker}
+engine=${LYNERRUM_CONTAINER_ENGINE:-docker}
 safe=(run --rm --read-only --network none --cap-drop ALL --security-opt no-new-privileges)
 
 "$engine" "${safe[@]}" "$image" --version

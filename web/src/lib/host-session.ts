@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // How a host page signs its user in to the Trade panel: its token works once, and becomes a
 // session in a cookie that browsers keep for this panel in this host's page only.
-import type { Me } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { Me } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { useSyncExternalStore } from "react";
 import { api, keyOf, queries } from "./api";
 import { hasCode } from "./problem";

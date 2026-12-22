@@ -7,7 +7,7 @@ Software can do part of this. The rest needs people, contracts and time: count i
 | | Why software cannot | Who | Done |
 |---|---|---|---|
 | Independent penetration test, and its findings repaired | The attacks in this repository were written by the same side as the defences. They know only what their authors thought of | A security firm | |
-| Accountant checks GST: rates, HSN codes, place of supply, invoice numbers, returns | Ferrum calculates. It does not know your goods or your registration | Accountant | |
+| Accountant checks GST: rates, HSN codes, place of supply, invoice numbers, returns | Lynerrum calculates. It does not know your goods or your registration | Accountant | |
 | Lawyer checks terms, returns, privacy notice, consumer and e-commerce rules, how long data is kept | The law changes, and depends on what you sell and where | Lawyer | |
 | Contract with a payment provider, and its check of your business | The provider needs your documents | Owner | |
 | Live gateway keys, entered by you, and one real payment and refund of a small amount | Keys for tests take no money, so tests prove nothing about these | Owner | |
@@ -31,15 +31,15 @@ None of this can be set from a file.
 ## On the server
 
 - [ ] [Installed](install.md) from a release whose origin was checked, not from a branch.
-- [ ] `FERRUM_MASTER_KEY` is in two safe places apart from the backups, and somebody else knows where.
+- [ ] `LYNERRUM_MASTER_KEY` is in two safe places apart from the backups, and somebody else knows where.
 - [ ] Backups leave the server. A [restore on another machine](backup-and-restore.md) worked, and an order could be opened there.
 - [ ] Only ports 80 and 443 answer from outside, and SSH only with keys.
 - [ ] Security updates of the system install themselves.
 - [ ] The disk is encrypted.
 - [ ] [Alerts](monitoring.md) reach a telephone. You tried it by stopping `serve`.
-- [ ] `ferrum migrate` ends with "The database is up to date".
+- [ ] `lynerrum migrate` ends with "The database is up to date".
 - [ ] The test payment method is switched off in every shop.
-- [ ] No demo shop: `ferrum demo` was never run here.
+- [ ] No demo shop: `lynerrum demo` was never run here.
 
 ## Last look at the software
 

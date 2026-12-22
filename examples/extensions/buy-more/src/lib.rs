@@ -51,16 +51,16 @@ pub fn answer(input: &[u8]) -> Option<Vec<u8>> {
 
 #[cfg(target_arch = "wasm32")]
 mod wasm {
-    /// Gives Ferrum room for the input. Memory is thrown away after each call, so
+    /// Gives Lynerrum room for the input. Memory is thrown away after each call, so
     /// nothing has to be freed.
     #[unsafe(no_mangle)]
-    pub extern "C" fn ferrum_alloc(length: u32) -> *mut u8 {
+    pub extern "C" fn lynerrum_alloc(length: u32) -> *mut u8 {
         Box::leak(vec![0; length as usize].into_boxed_slice()).as_mut_ptr()
     }
 
     #[unsafe(no_mangle)]
-    pub extern "C" fn ferrum_run_v1(address: *const u8, length: u32) -> u64 {
-        // SAFETY: Ferrum passes the address that `ferrum_alloc` gave for this
+    pub extern "C" fn lynerrum_run_v1(address: *const u8, length: u32) -> u64 {
+        // SAFETY: Lynerrum passes the address that `lynerrum_alloc` gave for this
         // length, and has filled those bytes.
         let input = unsafe { core::slice::from_raw_parts(address, length as usize) };
         let output = super::answer(input).unwrap_or_default().leak();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ComplianceCheck, Money } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+import type { ComplianceCheck, Money } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, useGet, useList } from "../lib/api";
@@ -62,7 +62,7 @@ export function Journal() {
   const list = useList(staff.journal()), seals = useList(staff.seals()), newest = seals.items[0];
   return (
     <Page title="Journal" lead="Every order and price change, in one sequence that cannot be changed later.">
-      {newest && <Proof title={`Sealed ${ago(newest.sealed_at)}: entries up to ${newest.last_seq.toLocaleString("en-IN")}`}><p>Each seal holds the fingerprint of the one before it. If anyone alters an old entry, every later seal stops matching. Run <code>ferrum verify</code> to check it yourself.</p><p className={s.hash}>{newest.hash}</p></Proof>}
+      {newest && <Proof title={`Sealed ${ago(newest.sealed_at)}: entries up to ${newest.last_seq.toLocaleString("en-IN")}`}><p>Each seal holds the fingerprint of the one before it. If anyone alters an old entry, every later seal stops matching. Run <code>lynerrum verify</code> to check it yourself.</p><p className={s.hash}>{newest.hash}</p></Proof>}
       <ListTable list={list} label="Journal" id={(e) => e.seq ?? `${e.entity_id} ${e.kind} ${e.at}`} empty={<Empty title="Nothing is written yet" />} columns={[{ head: "Entry", cell: (e) => e.seq?.toLocaleString("en-IN") ?? "Waiting" }, { head: "When", cell: (e) => moment(e.at) }, { head: "What", cell: (e) => e.kind.replace(/[._]/g, " ") }, { head: "Seal", cell: (e) => e.sealed ? <Tag tone="ok">Sealed</Tag> : <Tag tone="wait">In the next seal</Tag> }, { head: "About", cell: (e) => e.kind.startsWith("order.") ? <Link to={`/orders/${e.entity_id}`}>Open order</Link> : <span className={s.hash}>{e.entity_id.slice(0, 8)}</span> }]} />
     </Page>
   );

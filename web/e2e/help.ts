@@ -31,7 +31,7 @@ export const signInWithCode = async (page: Page, email: string) => {
 export const signInToDesk = async (page: Page, email = "asha@example.test") => {
   await page.goto("/desk");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("ferrum-demo");
+  await page.getByLabel("Password").fill("lynerrum-demo");
   await page.getByRole("button", { name: "Sign in" }).click();
   if (email.startsWith("asha")) {
     await page.getByLabel("Code from your authenticator app").fill("123456");
@@ -42,6 +42,6 @@ export const signInToDesk = async (page: Page, email = "asha@example.test") => {
 /** What every sensitive action asks for when the sign-in is old. The action then goes on by itself. */
 export const confirmItIsYou = async (page: Page) => {
   const ask = page.getByRole("dialog", { name: "Confirm it is you" });
-  await ask.getByLabel("Password").fill("ferrum-demo"); await ask.getByLabel(/Code/).fill("123456"); await ask.getByRole("button", { name: "Confirm" }).click();
+  await ask.getByLabel("Password").fill("lynerrum-demo"); await ask.getByLabel(/Code/).fill("123456"); await ask.getByRole("button", { name: "Confirm" }).click();
   await expect(ask).toHaveCount(0);
 };

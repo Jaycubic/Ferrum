@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Ferrum, itemsOf, ProblemError, type Call, type List, type Page } from "@ferrum/client";
+import { Lynerrum, itemsOf, ProblemError, type Call, type List, type Page } from "@lynerrum/client";
 import { QueryCache, QueryClient, useInfiniteQuery, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const api = new Ferrum();
+export const api = new Lynerrum();
 const signedOut = new Set<() => void>();
 /** Runs when any read says the session has ended. */
 export function onSignedOut(run: () => void): () => void { signedOut.add(run); return () => signedOut.delete(run); }
@@ -89,7 +89,7 @@ export function useSend<A extends unknown[], T>(make: (...args: A) => Call<T>, o
 
 /** What the server wrote into the page, so the first screen needs no request. */
 export function firstData(): Record<string, unknown> {
-  const text = document.getElementById("ferrum-data")?.textContent;
+  const text = document.getElementById("lynerrum-data")?.textContent;
   if (!text) return {};
   try { return JSON.parse(text) as Record<string, unknown>; } catch { return {}; }
 }

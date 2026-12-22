@@ -80,7 +80,7 @@ export function urlOf(call: Call<unknown>, base = ""): string {
   return base + call.path + (text ? `?${text}` : "");
 }
 
-export class Ferrum {
+export class Lynerrum {
   readonly #o: Required<Pick<Options, "baseUrl" | "fetch" | "retries" | "sleep" | "newKey">> & Options;
 
   constructor(options: Options = {}) {
@@ -96,7 +96,7 @@ export class Ferrum {
     const headers: Record<string, string> = { Accept: "application/json" };
     const token = typeof this.#o.token === "function" ? this.#o.token() : this.#o.token;
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    if (this.#o.embedToken) headers["X-Ferrum-Embed"] = this.#o.embedToken;
+    if (this.#o.embedToken) headers["X-Lynerrum-Embed"] = this.#o.embedToken;
     // One key for every attempt below: that is what makes a retry safe.
     if (call.keyed) headers["Idempotency-Key"] = options.key ?? this.#o.newKey();
     let body: BodyInit | undefined;
@@ -184,10 +184,10 @@ export type List<T> = readonly T[] | Page<T>;
 export const itemsOf = <T>(list: List<T>): readonly T[] => ("items" in list ? list.items : list);
 
 /** Every item of a list, page after page. */
-export async function* pages<T>(ferrum: Ferrum, call: Call<Page<T>>, signal?: AbortSignal): AsyncGenerator<T> {
+export async function* pages<T>(lynerrum: Lynerrum, call: Call<Page<T>>, signal?: AbortSignal): AsyncGenerator<T> {
   let after: string | null | undefined;
   do {
-    const page: Page<T> = await ferrum.send({ ...call, query: { ...call.query, after } }, { signal });
+    const page: Page<T> = await lynerrum.send({ ...call, query: { ...call.query, after } }, { signal });
     yield* page.items;
     after = page.next;
   } while (after);

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Compares the output of ferrum-bench with the stored baseline.
+"""Compares the output of lynerrum-bench with the stored baseline.
 
     python3 perf/check_bench.py <output> <baseline.json>
     python3 perf/check_bench.py --self-test

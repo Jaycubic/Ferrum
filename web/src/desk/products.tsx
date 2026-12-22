@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Block, Category, Media, Product, ProductInput, VariantInput } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+import type { Block, Category, Media, Product, ProductInput, VariantInput } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useGet, useList, useSend } from "../lib/api";
@@ -161,7 +161,7 @@ export function ImportProducts() {
   const [result, setResult] = useState<staff.ImportResult | null>(null);
   const take = async (f: File | undefined) => { setBad(""); setResult(null); if (!f) return; if (f.size > 5_000_000) { setBad("This file is over 5 MB. Split it into parts."); return; } const text = await f.text(); setCsv({ name: f.name, text }); setResult((await check.run(text, true)) ?? null); };
   return (
-    <Page title="Import products" back={["/products", "Products"]} actions={<Button onClick={() => download("ferrum-products.csv", "text/csv", "sku,title,price,category,hsn,description\nTAWA-28,Cast iron dosa tawa,1499,Tawas,7323,A flat heavy tawa\n")}><Icon name="download" size={16} />Example file</Button>}>
+    <Page title="Import products" back={["/products", "Products"]} actions={<Button onClick={() => download("lynerrum-products.csv", "text/csv", "sku,title,price,category,hsn,description\nTAWA-28,Cast iron dosa tawa,1499,Tawas,7323,A flat heavy tawa\n")}><Icon name="download" size={16} />Example file</Button>}>
       <Card title="1. Choose a CSV file"><p>The first line names the columns. A product with a known code is changed, and a new code adds a product.</p><label className={s.drop} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void take(e.dataTransfer.files[0]); }}><Icon name="upload" size={24} /><b>{csv ? csv.name : "Choose a file or drop it here"}</b><span className="small soft">CSV, up to 5 MB</span><input className="sr" type="file" accept=".csv,text/csv" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} /></label>{bad && <p className={ui.bad} role="alert">{bad}</p>}</Card>
       {check.busy && <Note live>Checking every line. Nothing is saved yet.</Note>}<Failure error={check.error} />
       {result && csv && <Card title="2. Check, then import"><Note live tone={result.errors.length ? "wait" : "ok"}>{result.created} to add, {result.updated} to change, {result.errors.length} with a mistake. Nothing is saved yet.</Note>{result.errors.length > 0 && <><ul className={s.rows}>{result.errors.slice(0, 50).map((e) => <li key={`${e.line}${e.detail}`}><b className="num">Line {e.line}</b><div>{e.detail}</div></li>)}</ul><p className="soft">Correct the file and choose it again, or import the rest without these lines.</p></>}<Failure error={run.error} /><div><Button look="primary" busy={run.busy} disabled={result.created + result.updated < 1} onClick={() => void run.run(csv.text, false)}>Import {result.created + result.updated} products</Button></div></Card>}

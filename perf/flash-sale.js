@@ -14,7 +14,7 @@ export const options = {
   thresholds: {
     ...thresholds({ cart: 3000, checkout: 5000 }),
     // Being told "sold out" is a right answer, so it counts as neither error nor order.
-    ferrum_orders: [`count<=${scarce.available}`, "count>0"],
+    lynerrum_orders: [`count<=${scarce.available}`, "count>0"],
   },
   summaryTrendStats: ["med", "p(95)", "p(99)", "max"],
 };

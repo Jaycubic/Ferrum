@@ -10,11 +10,11 @@ This page explains the choices. The licence texts decide.
 
 ## Common questions
 
-**May I run a shop on Ferrum and keep my changes private?** If other people use your changed version over a network, the AGPL requires you to offer them that version's source. An unchanged copy has no such changes to publish.
+**May I run a shop on Lynerrum and keep my changes private?** If other people use your changed version over a network, the AGPL requires you to offer them that version's source. An unchanged copy has no such changes to publish.
 
-**May my closed app call Ferrum over HTTP or use its elements?** That is the intended use, and the client parts are Apache-2.0 so that it is simple.
+**May my closed app call Lynerrum over HTTP or use its elements?** That is the intended use, and the client parts are Apache-2.0 so that it is simple.
 
-**May I compile Ferrum's crates into my closed Rust program?** Only if you publish that program under the terms of the AGPL.
+**May I compile Lynerrum's crates into my closed Rust program?** Only if you publish that program under the terms of the AGPL.
 
 **Is there a commercial licence?** No. The licences above are the only ones.
 
@@ -24,7 +24,7 @@ Copyright (C) 2026 Jaycubic and contributors.
 
 Contributors keep the copyright in their work. A contribution is accepted under the licence of the part it changes, and there is no agreement to sign. See [CONTRIBUTING](CONTRIBUTING.md).
 
-The licences cover the code, not the name "Ferrum" or its future logo.
+The licences cover the code, not the name "Lynerrum" or its future logo.
 
 ## Third-party material
 

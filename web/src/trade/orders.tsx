@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Order, SupplyOrder } from "@ferrum/client";
-import * as trade from "@ferrum/client/trade";
+import type { Order, SupplyOrder } from "@lynerrum/client";
+import * as trade from "@lynerrum/client/trade";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useGet, useList, useSend } from "../lib/api";

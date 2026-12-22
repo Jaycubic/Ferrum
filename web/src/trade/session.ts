@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Id, Money, TradeRow } from "@ferrum/client";
-import type { TradeMe } from "@ferrum/client/trade";
+import type { Id, Money, TradeRow } from "@lynerrum/client";
+import type { TradeMe } from "@lynerrum/client/trade";
 import { createContext, use, useCallback, useSyncExternalStore } from "react";
 
 export const TradeSession = createContext<TradeMe | null>(null);
@@ -20,7 +20,7 @@ export function taxOf(rows: readonly Pick<TradeRow, "tax_inclusive">[]): "in" | 
 export type Pad = Readonly<Record<Id, number>>;
 const EMPTY: Pad = Object.freeze({});
 const pads = new Map<string, Pad>(), heard = new Set<() => void>();
-const nameOf = (org: Id) => `ferrum:pad:${org}`;
+const nameOf = (org: Id) => `lynerrum:pad:${org}`;
 export function readPad(text: string | null): Pad {
   try {
     const raw: unknown = JSON.parse(text ?? "");

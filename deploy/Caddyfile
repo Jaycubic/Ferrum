@@ -1,4 +1,4 @@
-# TLS, compression and nothing clever. Limits on requests belong to Ferrum, which
+# TLS, compression and nothing clever. Limits on requests belong to Lynerrum, which
 # knows the shop and the account; a limit here would know only the address.
 {
 	email {$ACME_EMAIL}
@@ -14,7 +14,7 @@
 	}
 }
 
-{$FERRUM_HOSTS} {
+{$LYNERRUM_HOSTS} {
 	encode zstd gzip {
 		# Never compress private answers: their size could give a secret away.
 		match {
@@ -24,7 +24,7 @@
 			header Content-Type image/svg+xml*
 		}
 	}
-	# Pictures and product lists may be larger than ordinary requests. Ferrum has
+	# Pictures and product lists may be larger than ordinary requests. Lynerrum has
 	# a smaller limit for each route.
 	request_body {
 		max_size 20MB
@@ -48,13 +48,13 @@
 			resp_headers delete
 		}
 	}
-	reverse_proxy {$FERRUM_UPSTREAM} {
+	reverse_proxy {$LYNERRUM_UPSTREAM} {
 		# Caddy replaces what a visitor claims in X-Forwarded-*, because it trusts
 		# no proxy in front of it.
 		health_uri /health/ready
 		health_interval 5s
 		health_timeout 3s
-		# During an upgrade, wait for the new Ferrum instead of answering 502.
+		# During an upgrade, wait for the new Lynerrum instead of answering 502.
 		lb_try_duration 15s
 		transport http {
 			dial_timeout 3s

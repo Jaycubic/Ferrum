@@ -226,7 +226,7 @@ def wrong_and_repeated_payment(target):
         reply = pay(target, body, sign(body, secret))
         hold(reply.status in (200, 204, 400), f"{change}: {reply}")
         hold(state_of(target) != "paid", f"a payment with {change} paid the order")
-    # Ferrum takes a message for three days: the gateway repeats one for a day. Exactly
+    # Lynerrum takes a message for three days: the gateway repeats one for a day. Exactly
     # three days is still inside, so this is a little more.
     old = captured(target, at=int(time.time()) - 3 * 86_400 - 60)
     pay(target, old, sign(old, secret))

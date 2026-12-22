@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// ferrum-mock: an invented shop. No person, business or order here is real.
+// lynerrum-mock: an invented shop. No person, business or order here is real.
 import { createHash } from "node:crypto";
 import type {
   Address, Category, Customer, Extension, FullReview, Location, Media, Member, Money, Order, OrderState, Organisation, OrganisationPayment, PriceList, PriceTier, Product, Promotion, ShopInfo, Staff, SupplyOrder, Theme, Webhook,
@@ -222,7 +222,7 @@ for (let i = 0; i < 46; i++) {
     shipments: sent ? [{ id: uid(`ship-${i}`), carrier: "Example Couriers", tracking: `EX${7300000 + i * 137}IN`, lines: shipped, dispatched_at: ago(Math.max(0, (i - 5) * 0.72)), delivered_at: state === "fulfilling" ? null : ago(Math.max(0, (i - 7) * 0.72)) }] : [],
     returns: i === 7 || i === 9 ? [{ id: uid(`ret-${i}`), state: i === 7 ? "requested" : "approved", reason: i === 7 ? "The pan arrived with a crack near the handle." : "Ordered the wrong size.", lines: shipped.slice(0, 1).map((l) => ({ ...l, quantity: 1 })), refund: null, created_at: ago(1, i * 40) }] : [],
     refused_refunds: refused ? [{ payment_id: uid(`pay-${id}`), amount: paise(total) }] : [],
-    events: [{ at: placed, text: "Order placed", actor: trade ? "Nila (purchase)" : "Shopper" }, ...(state === "paid" || sent ? [{ at: placed, text: method === "cod" ? "Cash on delivery chosen" : trade ? "Put on credit account" : "Payment received", actor: "Ferrum" }] : []), ...(sent ? [{ at: ago(Math.max(0, (i - 5) * 0.72)), text: "Dispatched with Example Couriers", actor: "Asha (owner)" }] : []), ...(refused ? [{ at: placed, text: "Order cancelled: Out of stock at the works", actor: "Asha (owner)" }, { at: placed, text: "The gateway refused the refund", actor: "system" }] : [])],
+    events: [{ at: placed, text: "Order placed", actor: trade ? "Nila (purchase)" : "Shopper" }, ...(state === "paid" || sent ? [{ at: placed, text: method === "cod" ? "Cash on delivery chosen" : trade ? "Put on credit account" : "Payment received", actor: "Lynerrum" }] : []), ...(sent ? [{ at: ago(Math.max(0, (i - 5) * 0.72)), text: "Dispatched with Example Couriers", actor: "Asha (owner)" }] : []), ...(refused ? [{ at: placed, text: "Order cancelled: Out of stock at the works", actor: "Asha (owner)" }, { at: placed, text: "The gateway refused the refund", actor: "system" }] : [])],
   });
 }
 orders.sort((a, b) => b.placed_at.localeCompare(a.placed_at));
@@ -256,8 +256,8 @@ export const staff: Staff[] = [
   { id: uid("staff-4"), email: "season@example.test", name: "Season helper", permissions: ["orders:read"], two_factor: false, active: false, last_seen_at: ago(48) },
 ];
 export const webhooks: Webhook[] = [
-  { id: uid("wh-1"), url: "https://books.example.test/hooks/ferrum", events: ["order.paid", "order.refunded"], active: true, last_status: 200, failures: 0 },
-  { id: uid("wh-2"), url: "https://warehouse.example.test/ferrum", events: ["order.paid", "stock.low"], active: true, last_status: 503, failures: 4 },
+  { id: uid("wh-1"), url: "https://books.example.test/hooks/lynerrum", events: ["order.paid", "order.refunded"], active: true, last_status: 200, failures: 0 },
+  { id: uid("wh-2"), url: "https://warehouse.example.test/lynerrum", events: ["order.paid", "stock.low"], active: true, last_status: 503, failures: 4 },
 ];
 export const extensions: Extension[] = [{ id: uid("ext-1"), name: "Buy three jars, save 5%", hook: "discount", active: true, on_error: "allow", size_bytes: 48_212, updated_at: ago(12), last_error: null }, { id: uid("ext-2"), name: "No glass to hill pincodes", hook: "validate", active: false, on_error: "refuse", size_bytes: 31_870, updated_at: ago(2), last_error: null }];
 const byAsha = `staff:${uid("staff-1")}`;
@@ -277,4 +277,4 @@ export const plans: Plan[] = [
   { code: "trade", name: "Trade", monthly: inr(4999), limits: { products: 20000, staff: 25, orders_per_month: 10000, storage_bytes: null, api_requests_per_day: null }, modules: ["store", "desk", "trade", "extensions"] },
 ];
 export const tenants: Tenant[] = ([["lohar", "Lohar Kitchen", "trade", "active", 512, 27, 4], ["neelkanth-books", "Neelkanth Books", "shop", "active", 188, 1430, 3], ["terra-studio", "Terra Studio", "shop", "active", 41, 96, 2], ["monsoon-outfitters", "Monsoon Outfitters", "trade", "suspended", 0, 612, 6], ["little-press", "Little Press", "trial", "active", 3, 12, 1], ["old-market", "Old Market", "shop", "closing", 0, 204, 1]] as const)
-  .map(([slug, name, plan, state, o, p, st], i) => ({ id: uid(`tenant-${slug}`), slug, name, plan, cell: i % 3 ? "in-west-1" : "in-west-2", state, domains: i % 2 ? [`${slug}.ferrum.example.test`] : [`${slug}.ferrum.example.test`, `shop.${slug}.example.test`], created_at: ago(420 - i * 61), usage: { orders_30_days: o, products: p, staff: st, storage_bytes: p * 412_000, api_requests_today: o * 7 }, delete_after: state === "closing" ? ahead(23) : null, pending_domains: i === 2 ? [`shop.${slug}.example.test`] : [] }));
+  .map(([slug, name, plan, state, o, p, st], i) => ({ id: uid(`tenant-${slug}`), slug, name, plan, cell: i % 3 ? "in-west-1" : "in-west-2", state, domains: i % 2 ? [`${slug}.lynerrum.example.test`] : [`${slug}.lynerrum.example.test`, `shop.${slug}.example.test`], created_at: ago(420 - i * 61), usage: { orders_30_days: o, products: p, staff: st, storage_bytes: p * 412_000, api_requests_today: o * 7 }, delete_after: state === "closing" ? ahead(23) : null, pending_domains: i === 2 ? [`shop.${slug}.example.test`] : [] }));

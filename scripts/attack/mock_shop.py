@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""A pretend Ferrum, only to test the attack suite and the load tests themselves.
+"""A pretend Lynerrum, only to test the attack suite and the load tests themselves.
 
 It keeps everything in memory and follows contract.ts just far enough. `weak` names
 the defences to switch off: then the matching attack must report FAILED. An attack
@@ -73,7 +73,7 @@ def money(amount):
 class Tenant:
     def __init__(self, slug, variants):
         self.id, self.slug, self.host = str(uuid.uuid4()), slug, f"{slug}.localhost"
-        self.key, self.weak_key = f"fe_{secrets.token_hex(20)}", f"fe_{secrets.token_hex(20)}"
+        self.key, self.weak_key = f"ly_{secrets.token_hex(20)}", f"ly_{secrets.token_hex(20)}"
         self.staff = {"email": f"owner@{slug}.example.test", "password": secrets.token_urlsafe(16)}
         self.customers = {secrets.token_urlsafe(24): f"c{n}@{slug}.example.test" for n in range(4)}
         self.stock, self.holds, self.answers, self.products, self.categories = {}, {}, {}, {}, {}
@@ -520,7 +520,7 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {"name": self.t.slug}
 
     def get_shop_products(self):
-        token = self.headers.get("X-Ferrum-Embed")
+        token = self.headers.get("X-Lynerrum-Embed")
         origin, _ = self.t.embeds.get(token, (None, None))
         if origin and origin == self.headers.get("Origin"):
             self.extra[CORS] = origin
@@ -532,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
         return 200, found
 
     def cart(self):
-        need(not self.headers.get("X-Ferrum-Embed"), 403, "forbidden")
+        need(not self.headers.get("X-Lynerrum-Embed"), 403, "forbidden")
         name = self.cookies().get("cart")
         if name in self.t.carts:
             return self.t.carts[name]

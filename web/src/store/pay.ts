@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the browser does after an order is placed. Card and UPI details never touch this page.
-import type { CheckoutResult, Order } from "@ferrum/client";
-import { confirmRazorpay } from "@ferrum/client/shop";
+import type { CheckoutResult, Order } from "@lynerrum/client";
+import { confirmRazorpay } from "@lynerrum/client/shop";
 import { useCallback } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../lib/api";

@@ -9,8 +9,8 @@
 # rule would silently stop being checked.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-: "${FERRUM_DEMO_DB_URL:?run this through scripts/with-ferrum.sh}"
-sql() { psql -XAtq -v ON_ERROR_STOP=1 "$FERRUM_DEMO_DB_URL" "$@"; }
+: "${LYNERRUM_DEMO_DB_URL:?run this through scripts/with-lynerrum.sh}"
+sql() { psql -XAtq -v ON_ERROR_STOP=1 "$LYNERRUM_DEMO_DB_URL" "$@"; }
 # Without this, a database that does not answer would look like one without tables.
 sql -c "SELECT 1" >/dev/null || { echo "FAILED         the database does not answer"; exit 1; }
 

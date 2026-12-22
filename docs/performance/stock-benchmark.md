@@ -1,6 +1,6 @@
-# How Ferrum reserves stock: the benchmark
+# How Lynerrum reserves stock: the benchmark
 
-Measured on 21 December 2026 with `crates/ferrum-bench`. **Decision: one row per unit about to be sold.** The first design, a quantity split over eight "stripes", lost and was replaced before release.
+Measured on 21 December 2026 with `crates/lynerrum-bench`. **Decision: one row per unit about to be sold.** The first design, a quantity split over eight "stripes", lost and was replaced before release.
 
 ## What was compared
 
@@ -33,7 +33,7 @@ Medians, with 200 buyers. No run had errors, and none sold more than there was, 
 
 **Run 2** removed the proxy and allowed 6 CPUs. No strategy was changed. Before it started, we wrote down that it would decide, whichever way it went.
 
-**Run 3** measures the code in `ferrum-stock`. It is slower than the prototype of run 2 because it also records what each hold contains, keeps an index of held units, and lets go of a failed attempt's locks. Without the last, buyers deadlocked when a product sold out; a test found that.
+**Run 3** measures the code in `lynerrum-stock`. It is slower than the prototype of run 2 because it also records what each hold contains, keeps an index of held units, and lets go of a failed attempt's locks. Without the last, buyers deadlocked when a product sold out; a test found that.
 
 ## Why stripes lost
 
@@ -59,9 +59,9 @@ With 200 buyers always asking and 20 connections, most of that time is spent wai
 Two Intel Xeon E5620 processors at 2.40 GHz (16 threads in total), 8 GB of memory, a PERC H700 RAID volume. PostgreSQL 18 in rootless Podman with 1 GB of memory and normal durability. To repeat it:
 
 ```sh
-cargo build --release -p ferrum-bench
-FERRUM_TEST_BENCH=1 scripts/test-db.sh \
-    target/release/ferrum-bench --buyers 200 --seconds 5 --rounds 4
+cargo build --release -p lynerrum-bench
+LYNERRUM_TEST_BENCH=1 scripts/test-db.sh \
+    target/release/lynerrum-bench --buyers 200 --seconds 5 --rounds 4
 ```
 
 ## Raw output

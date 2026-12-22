@@ -4,9 +4,9 @@
 #   scripts/test-db.sh cargo test --workspace
 set -euo pipefail
 
-# FERRUM_TEST_DB_NAME lets two runs that know of each other go side by side.
-name=${FERRUM_TEST_DB_NAME:-ferrum-test-pg}
-engine=${FERRUM_CONTAINER_ENGINE:-podman}
+# LYNERRUM_TEST_DB_NAME lets two runs that know of each other go side by side.
+name=${LYNERRUM_TEST_DB_NAME:-lynerrum-test-pg}
+engine=${LYNERRUM_CONTAINER_ENGINE:-podman}
 
 if [ $# -eq 0 ]; then
     echo "usage: scripts/test-db.sh <command> [arguments]" >&2
@@ -23,10 +23,10 @@ settings=(-c max_connections=300)
 network=(-p 127.0.0.1::5432)
 cpus=2
 port=5432
-# FERRUM_TEST_BENCH=1 is for benchmarks. It keeps normal durability, allows more
+# LYNERRUM_TEST_BENCH=1 is for benchmarks. It keeps normal durability, allows more
 # CPU, and listens on the host's loopback address directly, because the port
 # proxy of a rootless container would become the thing that is measured.
-if [ "${FERRUM_TEST_BENCH:-0}" = 1 ]; then
+if [ "${LYNERRUM_TEST_BENCH:-0}" = 1 ]; then
     cpus=6
     port=54329
     network=(--network host)
@@ -48,7 +48,7 @@ trap stop EXIT
 
 # --rm: the container and its data go away when it stops.
 "$engine" run -d --rm --name "$name" --cpus "$cpus" --memory 1g --memory-swap 1g \
-    -e POSTGRES_PASSWORD=ferrum-test \
+    -e POSTGRES_PASSWORD=lynerrum-test \
     -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 "${network[@]}" \
     docker.io/library/postgres:18 "${settings[@]}" >/dev/null
 
@@ -72,7 +72,7 @@ if [ "$port" = 5432 ]; then
 else
     address=127.0.0.1:$port
 fi
-export FERRUM_TEST_ADMIN_URL="postgres://postgres:ferrum-test@${address}/postgres"
+export LYNERRUM_TEST_ADMIN_URL="postgres://postgres:lynerrum-test@${address}/postgres"
 # More tests at once than this only wait for the container's CPUs, and time out.
 export RUST_TEST_THREADS=${RUST_TEST_THREADS:-4}
 

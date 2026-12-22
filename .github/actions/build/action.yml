@@ -1,4 +1,4 @@
-name: Build Ferrum
+name: Build Lynerrum
 description: Builds the release program, and the web interface if there is one.
 runs:
   using: composite
@@ -8,7 +8,7 @@ runs:
         shared-key: release
         # Only main fills the cache, so a pull request cannot plant anything in it.
         save-if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
-    - run: cargo build --release --locked -p ferrum -p ferrum-bench
+    - run: cargo build --release --locked -p lynerrum -p lynerrum-bench
       shell: bash
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:

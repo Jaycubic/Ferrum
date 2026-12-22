@@ -23,7 +23,7 @@ put admin_password "$(openssl rand -hex 24)"
 put master_key "$(openssl rand -hex 32)"
 for role in owner app worker console backup; do
     put "${role}_password" "$(openssl rand -hex 24)"
-    put "${role}_url" "postgres://ferrum_$role:$(cat "$folder/${role}_password")@$address/ferrum"
+    put "${role}_url" "postgres://lynerrum_$role:$(cat "$folder/${role}_password")@$address/lynerrum"
 done
 # Empty until you write the password of your mail account into it.
 put smtp_password ""

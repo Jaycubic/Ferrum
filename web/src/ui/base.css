@@ -3,9 +3,9 @@
 @import "./fonts.css";
 
 *,*::before,*::after{box-sizing:border-box}
-:root{accent-color:var(--fe-accent);-webkit-text-size-adjust:100%;scrollbar-color:var(--fe-line-strong) transparent;caret-color:var(--fe-accent)}
-html{background:var(--fe-bg)}
-body{margin:0;background:var(--fe-bg);color:var(--fe-ink);font:400 var(--fe-text-md)/1.5 var(--fe-font);overflow-wrap:break-word;min-width:20rem}
+:root{accent-color:var(--ly-accent);-webkit-text-size-adjust:100%;scrollbar-color:var(--ly-line-strong) transparent;caret-color:var(--ly-accent)}
+html{background:var(--ly-bg)}
+body{margin:0;background:var(--ly-bg);color:var(--ly-ink);font:400 var(--ly-text-md)/1.5 var(--ly-font);overflow-wrap:break-word;min-width:20rem}
 #root{min-height:100dvh;display:flex;flex-direction:column}
 /* A frame grows to its content, so nothing in it may be measured by the frame. The minimum leaves room for a dialog. */
 [data-panel] #root{min-height:36rem}
@@ -16,18 +16,18 @@ p{text-wrap:pretty}
 button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed}
-a{color:var(--fe-accent);text-decoration-thickness:1px;text-underline-offset:3px}
+a{color:var(--ly-accent);text-decoration-thickness:1px;text-underline-offset:3px}
 a:hover{text-decoration-thickness:2px}
 img,svg{display:block;max-width:100%}
-::selection{background:var(--fe-accent);color:var(--fe-on-accent)}
-::placeholder{color:var(--fe-ink-soft);opacity:1}
-:focus-visible{outline:3px solid var(--fe-focus);outline-offset:2px}
+::selection{background:var(--ly-accent);color:var(--ly-on-accent)}
+::placeholder{color:var(--ly-ink-soft);opacity:1}
+:focus-visible{outline:3px solid var(--ly-focus);outline-offset:2px}
 :target{scroll-margin-top:6rem}
 [hidden]{display:none!important}
 .num,td,dd,time{font-variant-numeric:tabular-nums}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.soft{color:var(--fe-ink-soft)}
-.small{font-size:var(--fe-text-sm)}
+.soft{color:var(--ly-ink-soft)}
+.small{font-size:var(--ly-text-sm)}
 .strong{font-weight:650}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
 @media print{body{background:#fff}[data-noprint]{display:none!important}}

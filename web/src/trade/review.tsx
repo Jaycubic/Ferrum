@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The signed price, the address and one button. The buyer sees before sending whether it needs approval.
-import type { Address, CheckoutResult, ProblemError, Quote } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
-import * as trade from "@ferrum/client/trade";
+import type { Address, CheckoutResult, ProblemError, Quote } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
+import * as trade from "@lynerrum/client/trade";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";

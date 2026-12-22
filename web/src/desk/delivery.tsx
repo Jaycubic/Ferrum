@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Where the shop delivers, how fast and for how much. Shoppers see the dates that come out of this.
-import type { DeliveryRules, DeliveryZone } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+import type { DeliveryRules, DeliveryZone } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { keyOf, useGet, useSend } from "../lib/api";

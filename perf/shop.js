@@ -4,15 +4,15 @@ import { check, fail } from "k6";
 import http from "k6/http";
 import { Counter } from "k6/metrics";
 
-const base = __ENV.FERRUM_BASE_URL;
-const demo = JSON.parse(open(__ENV.FERRUM_DEMO));
+const base = __ENV.LYNERRUM_BASE_URL;
+const demo = JSON.parse(open(__ENV.LYNERRUM_DEMO));
 export const shop = demo.tenants[0];
 export const variants = (shop.products || []).flatMap((p) => p.variants.map((v) => ({ ...v, slug: p.slug, title: p.title })));
-export const long = __ENV.FERRUM_LOAD === "long";
+export const long = __ENV.LYNERRUM_LOAD === "long";
 
 /** Answers nobody should ever see: 5xx, except 503, which means "busy, try again". */
-export const accidents = new Counter("ferrum_accidents");
-export const orders = new Counter("ferrum_orders");
+export const accidents = new Counter("lynerrum_accidents");
+export const orders = new Counter("lynerrum_orders");
 
 export function id() {
   // Not for secrets: only so that no two requests share an Idempotency-Key.
@@ -33,7 +33,7 @@ export function call(method, path, name, options = {}) {
   if (options.key) headers.Authorization = `Bearer ${options.key}`;
   if (options.cookie) {
     headers.Cookie = options.cookie;
-    // As a browser says it of the shop's own pages. Without it Ferrum refuses cookies.
+    // As a browser says it of the shop's own pages. Without it Lynerrum refuses cookies.
     if (method !== "GET") headers["Sec-Fetch-Site"] = "same-origin";
   }
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
@@ -77,12 +77,12 @@ export function checkout({ cart, cookie }, method, expected = []) {
 }
 
 export function mustBeReady() {
-  if (!base) fail("run this through scripts/with-ferrum.sh perf/run.sh");
+  if (!base) fail("run this through scripts/with-lynerrum.sh perf/run.sh");
 }
 
 /** The thresholds every scenario has. `limits` are p95 in milliseconds, by request name. */
 export function thresholds(limits) {
-  const all = { ferrum_accidents: ["count==0"], http_req_failed: ["rate<0.01"], checks: ["rate>0.99"] };
+  const all = { lynerrum_accidents: ["count==0"], http_req_failed: ["rate<0.01"], checks: ["rate>0.99"] };
   for (const [name, p95] of Object.entries(limits)) all[`http_req_duration{name:${name}}`] = [`p(95)<${p95}`];
   return all;
 }
@@ -102,13 +102,13 @@ export function report(scenario) {
         : metric.type === "rate" ? `${(metric.values.rate * 100).toFixed(2)}%` : `${metric.values.count}`;
       lines.push(`| ${scenario} | ${label} | ${value} | ${tests.map(([t]) => t).join(", ")} | ${good ? "ok" : "**FAILED**"} |`);
     }
-    const count = (data.metrics.ferrum_orders || { values: { count: 0 } }).values.count;
+    const count = (data.metrics.lynerrum_orders || { values: { count: 0 } }).values.count;
     const rate = data.metrics.http_reqs ? data.metrics.http_reqs.values.rate.toFixed(0) : 0;
     lines.push(`| ${scenario} | requests per second | ${rate} | | |`, `| ${scenario} | orders | ${count} | | |`);
     return {
       stdout: `${lines.join("\n")}\n${failed ? `${scenario}: a threshold was missed\n` : ""}`,
-      [`${__ENV.FERRUM_RESULTS}/${scenario}.md`]: `${lines.join("\n")}\n`,
-      [`${__ENV.FERRUM_RESULTS}/${scenario}.json`]: JSON.stringify(data, null, 1),
+      [`${__ENV.LYNERRUM_RESULTS}/${scenario}.md`]: `${lines.join("\n")}\n`,
+      [`${__ENV.LYNERRUM_RESULTS}/${scenario}.json`]: JSON.stringify(data, null, 1),
     };
   };
 }

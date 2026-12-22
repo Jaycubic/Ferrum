@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Block, Media, Money } from "@ferrum/client";
+import type { Block, Media, Money } from "@lynerrum/client";
 import { createContext, use, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { Link, type LinkProps } from "react-router";
 import type { ListState } from "../lib/api";

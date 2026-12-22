@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import * as shop from "@ferrum/client/shop";
+import * as shop from "@lynerrum/client/shop";
 import { lazy, Suspense, useEffect } from "react";
 import { Route, Routes } from "react-router";
 import { useGet } from "../lib/api";

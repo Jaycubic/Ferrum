@@ -10,7 +10,7 @@ export const STATES: readonly [string, string][] = [
 ];
 export const stateName = (code: string): string => STATES.find(([c]) => c === code)?.[1] ?? code;
 export const isPincode = (text: string): boolean => /^[1-9]\d{5}$/.test(text);
-/** The first three digits of each state's pincodes: the same list as crates/ferrum-kernel/src/place.rs. Change both together. */
+/** The first three digits of each state's pincodes: the same list as crates/lynerrum-kernel/src/place.rs. Change both together. */
 const PINCODES: Record<string, [number, number][]> = {
   "01": [[180, 194]], "02": [[171, 177]], "03": [[140, 160]], "04": [[160, 160]], "05": [[244, 263]], "06": [[121, 136]],
   "07": [[110, 110]], "08": [[301, 345]], "09": [[201, 285]], "10": [[800, 855]], "11": [[737, 737]], "12": [[790, 792]],

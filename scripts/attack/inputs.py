@@ -33,7 +33,7 @@ def oversized_body(target):
         except OSError:
             continue  # Hanging up in the middle is a refusal too.
         hold(reply.status == status, f"{name}: {reply}")
-    hold(a.call("GET", "/health/live").ok, "Ferrum did not survive a large body")
+    hold(a.call("GET", "/health/live").ok, "Lynerrum did not survive a large body")
 
 
 @attack("T7", RECEIPTS)
@@ -80,7 +80,7 @@ def strange_addresses(target):
                  "/assets/%2e%2e/%2e%2e/%2e%2e/etc/passwd", "/media/%00", "/%c0%ae%c0%ae/etc/passwd", "//etc/passwd",
                  "/..\\..\\etc\\passwd", "/.env", "/.git/config", "/Cargo.toml", "/proc/self/environ", "/%"):
         reply = target.a.call("GET", path)
-        hold("root:" not in reply.text and "FERRUM_" not in reply.text and "[core]" not in reply.text
+        hold("root:" not in reply.text and "LYNERRUM_" not in reply.text and "[core]" not in reply.text
              and "[workspace]" not in reply.text, f"{path} gave a file away")
         hold(reply.status < 500, reply)
     # Every list, with values nobody should send.
@@ -98,15 +98,15 @@ def strange_addresses(target):
 @attack("T9", "/v1/products", "/shop/products")
 def stored_script(target):
     """A script in a product, a theme or a picture never reaches a shopper's browser"""
-    script = "<script>alert('ferrum-attack')</script>"
+    script = "<script>alert('lynerrum-attack')</script>"
     a = target.a
     product, made = new_product(target, script)
     if made.ok:
         page = a.call("GET", f"/p/{made.json['slug']}", headers={"Accept": "text/html"})
-        hold(page.status == 404 or "ferrum-attack" in page.text, "the page does not show the product, so this proves nothing")
+        hold(page.status == 404 or "lynerrum-attack" in page.text, "the page does not show the product, so this proves nothing")
         hold("<script>alert(" not in page.text, "the shop's page contains the product's script")
         # In a JSON block, "</script>" would end the block and start the attack.
-        hold("alert('ferrum-attack')</script>" not in page.text, "the page's data can break out of its script block")
+        hold("alert('lynerrum-attack')</script>" not in page.text, "the page's data can break out of its script block")
         a.api("DELETE", f"/v1/products/{made.json['id']}")
     for block in ({"type": "html", "text": script}, {"type": "paragraph", "html": script}):
         reply = a.api("POST", "/v1/products", {**product, "slug": uuid.uuid4().hex, "description": [block]})
@@ -182,7 +182,7 @@ def inside_address(target):
             connections.append(where)
         except TimeoutError:
             pass
-    hold(not connections, f"Ferrum connected to its own machine for one of {accepted}")
+    hold(not connections, f"Lynerrum connected to its own machine for one of {accepted}")
     plain = [url for url in accepted if not url.startswith("https://")]
     hold(not plain, f"addresses without HTTPS were accepted: {plain}")
     return f"{len(accepted)} of {len(aims)} addresses are refused only when used" if accepted else f"{len(aims)} addresses refused"

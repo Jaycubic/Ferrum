@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // A constructed sheet works under a strict content policy, where a <style> tag would be refused.
 const css = `
-:host{--_bg:var(--ferrum-surface,#fff);--_sunken:var(--ferrum-sunken,#e9edf1);--_ink:var(--ferrum-ink,#16202b);--_soft:var(--ferrum-ink-soft,#4c5966);--_line:var(--ferrum-line,#76828f);--_accent:var(--ferrum-accent,#0b4a7a);--_on:var(--ferrum-on-accent,#fff);--_bad:var(--ferrum-danger,#9b2d1f);--_radius:var(--ferrum-radius,6px);
-display:block;font-family:var(--ferrum-font,inherit);color:var(--_ink);line-height:1.45;font-variant-numeric:tabular-nums}
-:host([mode=dark]){--_bg:var(--ferrum-surface,#18222c);--_sunken:var(--ferrum-sunken,#121b23);--_ink:var(--ferrum-ink,#e8edf2);--_soft:var(--ferrum-ink-soft,#a9b5c1);--_line:var(--ferrum-line,#8593a1);--_accent:var(--ferrum-accent,#8fc1ea);--_on:var(--ferrum-on-accent,#0b1a27);--_bad:var(--ferrum-danger,#f0a093)}
-:host(ferrum-price){display:inline}:host(ferrum-price) p{display:inline}:host(ferrum-price) .price{font-size:inherit}:host(ferrum-price) .soft{margin-inline-start:.35em}
+:host{--_bg:var(--lynerrum-surface,#fff);--_sunken:var(--lynerrum-sunken,#e9edf1);--_ink:var(--lynerrum-ink,#16202b);--_soft:var(--lynerrum-ink-soft,#4c5966);--_line:var(--lynerrum-line,#76828f);--_accent:var(--lynerrum-accent,#0b4a7a);--_on:var(--lynerrum-on-accent,#fff);--_bad:var(--lynerrum-danger,#9b2d1f);--_radius:var(--lynerrum-radius,6px);
+display:block;font-family:var(--lynerrum-font,inherit);color:var(--_ink);line-height:1.45;font-variant-numeric:tabular-nums}
+:host([mode=dark]){--_bg:var(--lynerrum-surface,#18222c);--_sunken:var(--lynerrum-sunken,#121b23);--_ink:var(--lynerrum-ink,#e8edf2);--_soft:var(--lynerrum-ink-soft,#a9b5c1);--_line:var(--lynerrum-line,#8593a1);--_accent:var(--lynerrum-accent,#8fc1ea);--_on:var(--lynerrum-on-accent,#0b1a27);--_bad:var(--lynerrum-danger,#f0a093)}
+:host(lynerrum-price){display:inline}:host(lynerrum-price) p{display:inline}:host(lynerrum-price) .price{font-size:inherit}:host(lynerrum-price) .soft{margin-inline-start:.35em}
 :host([hidden]){display:none}
 *{box-sizing:border-box;margin:0;font:inherit;color:inherit}
 .box{background:var(--_bg);border:1px solid var(--_line);border-radius:var(--_radius);overflow:hidden;container-type:inline-size}

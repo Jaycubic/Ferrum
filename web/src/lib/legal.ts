@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The server saves no shop setting until these are filled in, and a new shop has none of them.
-import type { ShopInfo } from "@ferrum/client";
+import type { ShopInfo } from "@lynerrum/client";
 import { isEmail, isGstin } from "./india";
 
 export type Legal = ShopInfo["legal"];

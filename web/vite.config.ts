@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const api = process.env["FERRUM_API"];
+const api = process.env["LYNERRUM_API"];
 export const API_PATHS = ["/shop", "/v1", "/trade", "/console", "/media", "/hooks"];
 const isApi = (path: string) => API_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 /** Which page answers a path. The server follows the same rules. */
@@ -13,9 +13,9 @@ const pageOf = (path: string) =>
     : /^\/(trade-desk|panel\/trade)(\/|$)/.test(path) ? "/trade-desk.html"
       : path === "/operator" || path.startsWith("/operator/") ? "/operator.html" : "/index.html";
 
-function ferrumDev(): Plugin {
+function lynerrumDev(): Plugin {
   return {
-    name: "ferrum-dev",
+    name: "lynerrum-dev",
     apply: "serve",
     async configureServer(server) {
       if (!api) {
@@ -33,12 +33,12 @@ function ferrumDev(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), ferrumDev()],
+  plugins: [react(), lynerrumDev()],
   appType: "mpa",
   resolve: {
     alias: [
-      { find: /^@ferrum\/client\/(.*)$/, replacement: here("../clients/ts/src/$1.ts") },
-      { find: "@ferrum/client", replacement: here("../clients/ts/src/index.ts") },
+      { find: /^@lynerrum\/client\/(.*)$/, replacement: here("../clients/ts/src/$1.ts") },
+      { find: "@lynerrum/client", replacement: here("../clients/ts/src/index.ts") },
     ],
   },
   server: {

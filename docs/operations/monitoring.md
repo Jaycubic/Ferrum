@@ -1,6 +1,6 @@
 # Monitoring and alerts
 
-Ferrum has no metrics endpoint yet. What it does have is enough to know whether shops are selling.
+Lynerrum has no metrics endpoint yet. What it does have is enough to know whether shops are selling.
 
 ## What to watch
 
@@ -19,10 +19,10 @@ Send alerts through something that is not on the same server.
 
 ## The log
 
-One line for each event on standard error. `FERRUM_LOG` is `error`, `warn`, `info` or `debug`. Every answer has an `x-request-id`; search the log for it.
+One line for each event on standard error. `LYNERRUM_LOG` is `error`, `warn`, `info` or `debug`. Every answer has an `x-request-id`; search the log for it.
 
 - `podman compose logs --since 1h serve`
-- `journalctl -u ferrum-serve --since -1h`
+- `journalctl -u lynerrum-serve --since -1h`
 
 Look at once at: anything with `error`; `not ready`; many answers of 401 or 429 from a few addresses, which is somebody guessing passwords; many 503, which means the database is too slow or a transaction holds locks.
 

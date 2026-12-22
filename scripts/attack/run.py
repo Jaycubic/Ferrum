@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Attacks a running Ferrum the way a thief of an online shop would.
+"""Attacks a running Lynerrum the way a thief of an online shop would.
 
-    scripts/with-ferrum.sh python3 scripts/attack/run.py [--only name]
+    scripts/with-lynerrum.sh python3 scripts/attack/run.py [--only name]
 
 Each attack ends as `passed` (the defence held), `FAILED` (the attack worked) or
 `not built yet`. The exit status is 1 if any attack worked. Aim it only at a server
@@ -30,10 +30,10 @@ PASSED, FAILED, NOT_BUILT = "passed", "FAILED", "not built yet"
 
 @attack("T7")
 def talkative_errors(target):
-    """No answer of all the above was an accident or told how Ferrum works inside"""
+    """No answer of all the above was an accident or told how Lynerrum works inside"""
     accidents = [str(r) for r in target.client.replies if r.status >= 500 and r.status != 503]
     hold(not accidents, f"{len(accidents)} answers of 500, first: {accidents[:1]}")
-    inside = re.compile(r"sqlx|postgres|panicked|\bpg_|\.rs:\d|ferrum_app|SELECT .* FROM|row-level|constraint", re.I)
+    inside = re.compile(r"sqlx|postgres|panicked|\bpg_|\.rs:\d|lynerrum_app|SELECT .* FROM|row-level|constraint", re.I)
     for reply in target.client.replies:
         if reply.status >= 400 and (found := inside.search(reply.text)):
             hold(False, f"{reply} says `{found.group()}`")
@@ -104,16 +104,16 @@ def summary(results):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Attacks a Ferrum server of your own.")
-    parser.add_argument("--base", default=os.environ.get("FERRUM_BASE_URL"))
-    parser.add_argument("--demo", default=os.environ.get("FERRUM_DEMO"))
-    parser.add_argument("--log", default=os.environ.get("FERRUM_SERVE_LOG"))
-    parser.add_argument("--mail", default=os.environ.get("FERRUM_MAIL_LOG"), help="where the worker writes mail")
+    parser = argparse.ArgumentParser(description="Attacks a Lynerrum server of your own.")
+    parser.add_argument("--base", default=os.environ.get("LYNERRUM_BASE_URL"))
+    parser.add_argument("--demo", default=os.environ.get("LYNERRUM_DEMO"))
+    parser.add_argument("--log", default=os.environ.get("LYNERRUM_SERVE_LOG"))
+    parser.add_argument("--mail", default=os.environ.get("LYNERRUM_MAIL_LOG"), help="where the worker writes mail")
     parser.add_argument("--json", help="also write the results to this file")
     parser.add_argument("--only", action="append", help="the name of one attack; may be repeated")
     args = parser.parse_args()
     if not args.base or not args.demo:
-        parser.error("run this through scripts/with-ferrum.sh, or give --base and --demo")
+        parser.error("run this through scripts/with-lynerrum.sh, or give --base and --demo")
     if urlsplit(args.base).hostname not in ("127.0.0.1", "localhost", "::1"):
         parser.error("this suite attacks only a server on this machine")
     unknown = set(args.only or []) - {one.name for one in ATTACKS}

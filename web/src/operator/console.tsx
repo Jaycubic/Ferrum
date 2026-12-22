@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The people who run the platform. Nothing here shows a shop's orders, customers or products.
-import type { Money } from "@ferrum/client";
-import type { DomainClaim, LimitName, Limits, Plan, Tenant, TrailLine } from "@ferrum/client/operator";
-import * as op from "@ferrum/client/operator";
+import type { Money } from "@lynerrum/client";
+import type { DomainClaim, LimitName, Limits, Plan, Tenant, TrailLine } from "@lynerrum/client/operator";
+import * as op from "@lynerrum/client/operator";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
@@ -33,7 +33,7 @@ function Inside() {
   if (me.isPending) return <main><Bones rows={8} /></main>;
   if (!me.data) return isStatus(me.error, 401) ? <SignIn /> : <main><Failure error={me.error} retry={() => void me.refetch()} /></main>;
   return (
-    <Workspace name="Ferrum" kind="Console" who={me.data.email ?? "Operator"} onSignOut={() => void out.run()} places={[{ to: "/", label: "Shops", icon: "shelf" }, { to: "/plans", label: "Plans", icon: "tag" }, { to: "/health", label: "Health", icon: "server" }, { to: "/trail", label: "Trail", icon: "journal" }]}>
+    <Workspace name="Lynerrum" kind="Console" who={me.data.email ?? "Operator"} onSignOut={() => void out.run()} places={[{ to: "/", label: "Shops", icon: "shelf" }, { to: "/plans", label: "Plans", icon: "tag" }, { to: "/health", label: "Health", icon: "server" }, { to: "/trail", label: "Trail", icon: "journal" }]}>
       <Routes><Route index element={<Tenants />} /><Route path="new" element={<NewTenant />} /><Route path="tenants/:id" element={<TenantPage />} /><Route path="plans" element={<Plans />} /><Route path="health" element={<HealthPage />} /><Route path="trail" element={<TrailPage />} /><Route path="*" element={<Empty title="There is no screen here" action={<ButtonLink to="/">Go to shops</ButtonLink>} />} /></Routes>
     </Workspace>
   );
@@ -41,7 +41,7 @@ function Inside() {
 function SignIn() {
   const client = useQueryClient(), form = useForm({ email: "", password: "", code: "" }, (v) => ({ email: !isEmail(v.email.trim()) && "Type your work email.", password: !v.password && "Type your password.", code: !/^\d{6}$/.test(v.code.trim()) && "The code has 6 digits." }));
   const send = useSend(op.signIn, { done: () => client.invalidateQueries({ queryKey: keyOf(op.session()) }) });
-  return <Gate brand="Ferrum Console" title="Sign in"><form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ email: v.email.trim(), password: v.password, code: v.code.trim() }))}><TextField label="Email" type="email" autoComplete="username" autoFocus {...form.bind("email")} /><TextField label="Password" type="password" autoComplete="current-password" {...form.bind("password")} /><TextField label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...form.bind("code")} /><Failure error={send.error} /><Button type="submit" look="primary" busy={send.busy}>Sign in</Button></form></Gate>;
+  return <Gate brand="Lynerrum Console" title="Sign in"><form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ email: v.email.trim(), password: v.password, code: v.code.trim() }))}><TextField label="Email" type="email" autoComplete="username" autoFocus {...form.bind("email")} /><TextField label="Password" type="password" autoComplete="current-password" {...form.bind("password")} /><TextField label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...form.bind("code")} /><Failure error={send.error} /><Button type="submit" look="primary" busy={send.busy}>Sign in</Button></form></Gate>;
 }
 /** For operators. The link comes from the command line and works once. */
 function Invite() {
@@ -49,7 +49,7 @@ function Invite() {
   const first = useForm({ password: "", again: "" }, (v) => ({ password: v.password.length < 12 && "Use at least 12 letters. A short sentence works well.", again: v.again !== v.password && "The two do not match." })), code = useForm({ code: "" }, (v) => ({ code: !/^\d{6}$/.test(v.code.trim()) && "The code has 6 digits." }));
   const accept = useSend(op.acceptInvite, { done: setSetup }), confirm = useSend(op.confirmInvite, { done: () => { client.clear(); void go("/", { replace: true }); } });
   return (
-    <Gate brand="Ferrum Console" title={setup ? "Connect your authenticator app" : "Choose a password"}>
+    <Gate brand="Lynerrum Console" title={setup ? "Connect your authenticator app" : "Choose a password"}>
       {!setup ? <form key="password" className={ui.stack} noValidate onSubmit={first.submit((v) => void accept.run(token, v.password))}><p>Next, you connect an authenticator app. An operator cannot sign in without one.</p><TextField label="New password" type="password" autoComplete="new-password" hint="12 letters or more." {...first.bind("password")} /><TextField label="New password again" type="password" autoComplete="new-password" {...first.bind("again")} />{isStatus(accept.error, 404) ? <Note tone="bad">This link has ended or was used before. Ask for a new one.</Note> : <Failure error={accept.error} />}<Button type="submit" look="primary" busy={accept.busy}>Go on</Button></form>
         : <form key="code" className={ui.stack} noValidate onSubmit={code.submit((v) => void confirm.run(token, v.code.trim()))}><p>1. Scan this with your app.</p><Qr text={setup.uri} /><details><summary>I cannot scan it</summary><p>Type this key in the app:</p><Secret label="Key for the app" value={setup.secret} /></details><p>2. Type the code the app shows.</p><TextField label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...code.bind("code")} /><Failure error={confirm.error} /><Button type="submit" look="primary" busy={confirm.busy}>Finish</Button></form>}
     </Gate>

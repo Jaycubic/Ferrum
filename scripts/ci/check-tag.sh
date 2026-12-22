@@ -14,4 +14,4 @@ if ! git merge-base --is-ancestor HEAD origin/main; then
     echo "$tag is not on the main branch" >&2
     exit 1
 fi
-echo "Ferrum $version"
+echo "Lynerrum $version"

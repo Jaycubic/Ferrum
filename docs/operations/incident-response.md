@@ -22,7 +22,7 @@ Keep this page on paper too. Fill in the names before you open.
 
 **A stolen API key or staff account.** Delete the key or switch the account off in the Desk. Then look at the journal for what it did, refunds and exports first.
 
-**A stolen server, or the master key and a copy together.** Treat all personal data as read. Change, in this order: the gateway's keys and webhook secret at the payment provider, all database passwords, API keys, staff passwords. A new master key needs the data to be sealed again; **Ferrum has no command for that yet**.
+**A stolen server, or the master key and a copy together.** Treat all personal data as read. Change, in this order: the gateway's keys and webhook secret at the payment provider, all database passwords, API keys, staff passwords. A new master key needs the data to be sealed again; **Lynerrum has no command for that yet**.
 
 **Oversold, or charged twice.** Stop the product. Run the questions in `perf/invariants/` against the database, read-only. Refund first and look for the cause afterwards. Then report it here: this must never happen.
 
@@ -30,7 +30,7 @@ Keep this page on paper too. Fill in the names before you open.
 
 **The payment provider is down.** Orders wait in `payment_pending` and their stock comes back when the hold ends. Offer another way to pay, or say so on the home page.
 
-**A hole in Ferrum.** Report it in private under Security, "Report a vulnerability". Not as an issue.
+**A hole in Lynerrum.** Report it in private under Security, "Report a vulnerability". Not as an issue.
 
 ## Telling people
 

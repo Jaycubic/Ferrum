@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Serves web/dist the way Ferrum does: the same pages, content policies and first data as
-// crates/ferrum-http/src/storefront/web.rs. Change both together. The API behind it is the mock. Tests run against this, so the policy is tested too.
+// Serves web/dist the way Lynerrum does: the same pages, content policies and first data as
+// crates/lynerrum-http/src/storefront/web.rs. Change both together. The API behind it is the mock. Tests run against this, so the policy is tested too.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -57,9 +57,9 @@ createServer((req, res) => {
   let head = page ? `<title>${page[2]}</title><meta name="robots" content="noindex">` : `<title>${escape(info.name)}</title><meta name="description" content="${escape(info.tagline ?? "")}">`;
   if (kind === "store" || !page || kind === "panel") {
     style = themeCss(info.theme, info.theme_css); head += `<style>${style}</style>`;
-    html = html.replace("<!--ferrum:data-->", () => `<script type="application/json" id="ferrum-data">${data({ "/shop/info": info, ...productAt(path), ...(kind === "panel" ? { panel: { origins: embedOrigins() } } : {}) })}</script>`);
+    html = html.replace("<!--lynerrum:data-->", () => `<script type="application/json" id="lynerrum-data">${data({ "/shop/info": info, ...productAt(path), ...(kind === "panel" ? { panel: { origins: embedOrigins() } } : {}) })}</script>`);
   }
-  html = html.includes("<!--ferrum:head-->") ? between(html, "<!--ferrum:head-->", "<!--/ferrum:head-->", head) : between(html, '<meta name="robots"', "</title>", head);
+  html = html.includes("<!--lynerrum:head-->") ? between(html, "<!--lynerrum:head-->", "<!--/lynerrum:head-->", head) : between(html, '<meta name="robots"', "</title>", head);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": policy(kind, style), "Referrer-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff" });
   res.end(html);
-}).listen(port, "127.0.0.1", () => console.log(`Ferrum with mock data: http://127.0.0.1:${port}`));
+}).listen(port, "127.0.0.1", () => console.log(`Lynerrum with mock data: http://127.0.0.1:${port}`));

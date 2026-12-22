@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Trade and Desk in a frame of another site. A small server here plays the host; Ferrum's own policy decides
+// Trade and Desk in a frame of another site. A small server here plays the host; Lynerrum's own policy decides
 // whether the browser shows the frame at all.
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -16,7 +16,7 @@ async function host(page: Page, origin: string, path: string, baseURL: string, w
   const body = `<!doctype html><html lang="en"><title>Host</title><main><h1>Our own app</h1><iframe title="Orders" src="${baseURL}${path}" style="width:100%;height:300px;border:0"></iframe></main><script>
     window.heard = []; let sent = 0;
     const frame = document.querySelector("iframe");
-    window.tell = (m) => frame.contentWindow.postMessage({ ferrum: 1, ...m }, ${JSON.stringify(baseURL)});
+    window.tell = (m) => frame.contentWindow.postMessage({ lynerrum: 1, ...m }, ${JSON.stringify(baseURL)});
     addEventListener("message", (e) => { if (e.origin !== ${JSON.stringify(baseURL)} || e.source !== frame.contentWindow) return; heard.push(e.data);
       if (${String(who !== null)} && (e.data.type === "ready" || e.data.type === "signed_out")) tell({ type: "session", token: "mock-host-token-${who ?? ""}-${randomUUID()}-" + ++sent });
       if (e.data.type === "resize") frame.style.height = e.data.height + "px"; });

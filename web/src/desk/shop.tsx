@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Shop settings and the theme editor. A colour that cannot be read is corrected, and says so.
-import type { HomeSection, Media, PaymentMethod, Theme } from "@ferrum/client";
-import type { HomeInput, ShopSettings } from "@ferrum/client/staff";
-import * as shopApi from "@ferrum/client/shop";
-import * as staff from "@ferrum/client/staff";
+import type { HomeSection, Media, PaymentMethod, Theme } from "@lynerrum/client";
+import type { HomeInput, ShopSettings } from "@lynerrum/client/staff";
+import * as shopApi from "@lynerrum/client/shop";
+import * as staff from "@lynerrum/client/staff";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { useLocation } from "react-router";
@@ -54,7 +54,7 @@ function Editor({ saved, logo: oldLogo, home }: { saved: ShopSettings; logo: Med
         <fieldset disabled={!write} className={s.theme}>
           <Card title="Look">
             <div className={s.colour}><input type="color" aria-label="Pick the main colour" value={derived ? v.theme.accent : "#0b4a7a"} onChange={(e) => theme("accent", e.target.value)} /><TextField label="Main colour" value={v.theme.accent} maxLength={7} error={bad.accent} onChange={(e) => theme("accent", e.target.value.trim().toLowerCase())} /></div>
-            {derived && <div role="status">{derived.adjusted ? <Note tone="wait">White pages need 4.5 to 1 contrast. This colour has {derived.ratio.toFixed(1)}. Text and buttons use the darker {derived.light["--fe-accent"]} instead.</Note> : <Note tone="ok">Easy to read: {derived.ratio.toFixed(1)} to 1 contrast. The rule is 4.5.</Note>}</div>}
+            {derived && <div role="status">{derived.adjusted ? <Note tone="wait">White pages need 4.5 to 1 contrast. This colour has {derived.ratio.toFixed(1)}. Text and buttons use the darker {derived.light["--ly-accent"]} instead.</Note> : <Note tone="ok">Easy to read: {derived.ratio.toFixed(1)} to 1 contrast. The rule is 4.5.</Note>}</div>}
             <SelectField label="Letters" value={v.theme.font} onChange={(e) => theme("font", e.target.value as Theme["font"])}><option value="anek">Anek, for ten Indian scripts</option><option value="system">The letters of the device</option><option value="serif">Serif</option></SelectField>
             <div className={ui.field}><label className={ui.label} htmlFor="radius">Corners: {v.theme.radius} px</label><input id="radius" type="range" min={0} max={16} value={v.theme.radius} onChange={(e) => theme("radius", Number(e.target.value))} /></div>
             <SelectField label="Light or dark" value={v.theme.mode} onChange={(e) => theme("mode", e.target.value as Theme["mode"])}><option value="auto">Follow the shopper's device</option><option value="light">Always light</option><option value="dark">Always dark</option></SelectField>

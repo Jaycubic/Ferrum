@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sign-in by emailed code, for shoppers and wholesale buyers. No password to lose.
-import type { Me } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { Me } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { keyOf, saySignedOut, useSend } from "../lib/api";

@@ -70,10 +70,10 @@ test("a customer signs in with a code and opens an order", async ({ page }) => {
 test("the elements work on another page", async ({ page }) => {
   test.skip(!process.env["ELEMENTS_BUILT"], "build elements/ first");
   await page.goto("/elements/demo/index.html");
-  const picture = page.locator("ferrum-product img").first(); await expect(picture).toBeVisible();
+  const picture = page.locator("lynerrum-product img").first(); await expect(picture).toBeVisible();
   expect((await picture.boundingBox())?.height, "the picture is not stretched").toBeLessThan(600);
-  await page.locator("ferrum-product").getByRole("button", { name: "Add to cart" }).click();
-  await expect(page.locator("ferrum-cart").getByRole("listitem")).toHaveCount(1); await sound(page);
+  await page.locator("lynerrum-product").getByRole("button", { name: "Add to cart" }).click();
+  await expect(page.locator("lynerrum-cart").getByRole("listitem")).toHaveCount(1); await sound(page);
 });
 test("checkout always arrives as a document with its own policy", async ({ page }) => {
   await page.goto("/");

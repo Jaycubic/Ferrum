@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Plain charts: one series, direct labels, and the numbers in a table for everyone.
-import type { Money } from "@ferrum/client";
+import type { Money } from "@lynerrum/client";
 import { useEffect, useRef, useState } from "react";
 import { format } from "../lib/money";
 import s from "./ui.module.css";

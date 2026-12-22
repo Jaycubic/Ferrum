@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// How money comes in, and where the gateway and Ferrum disagree. Keys go in and never come back.
-import type { PaymentDifference, PaymentSettings } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+// How money comes in, and where the gateway and Lynerrum disagree. Keys go in and never come back.
+import type { PaymentDifference, PaymentSettings } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -18,7 +18,7 @@ export function Payments() {
   return (
     <Page title="Payments" lead="Connect a payment gateway and watch for payments that do not match.">
       <Load of={q}>{(v) => <Editor saved={v} />}</Load>
-      {can("orders:read") && <Card title="Payments that need a person"><Load of={wrong}>{(all) => all.length ? <Table label="Payments that need a person" rows={all} id={(d) => `${d.payment_id} ${d.kind}`} columns={[{ head: "What is wrong", cell: (d) => <Tag tone="stop">{KIND[d.kind]}</Tag> }, { head: "Payment", cell: (d) => <span className={s.hash}>{d.payment_id.slice(0, 8)}</span> }, { head: "Seen", right: true, cell: (d) => `${d.times} ${d.times === 1 ? "time" : "times"}` }, { head: "Last", cell: (d) => moment(d.last_at) }]} /> : <Empty title="Everything matches">Ferrum compares its books with the gateway by itself.</Empty>}</Load></Card>}
+      {can("orders:read") && <Card title="Payments that need a person"><Load of={wrong}>{(all) => all.length ? <Table label="Payments that need a person" rows={all} id={(d) => `${d.payment_id} ${d.kind}`} columns={[{ head: "What is wrong", cell: (d) => <Tag tone="stop">{KIND[d.kind]}</Tag> }, { head: "Payment", cell: (d) => <span className={s.hash}>{d.payment_id.slice(0, 8)}</span> }, { head: "Seen", right: true, cell: (d) => `${d.times} ${d.times === 1 ? "time" : "times"}` }, { head: "Last", cell: (d) => moment(d.last_at) }]} /> : <Empty title="Everything matches">Lynerrum compares its books with the gateway by itself.</Empty>}</Load></Card>}
     </Page>
   );
 }

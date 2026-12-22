@@ -7,28 +7,28 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 license = "AGPL-3.0-only"
-repository = "https://github.com/Jaycubic/Ferrum"
+repository = "https://github.com/Jaycubic/lynerrum"
 publish = false
 
 [workspace.dependencies]
-ferrum-kernel = { path = "crates/ferrum-kernel" }
-ferrum-db = { path = "crates/ferrum-db" }
-ferrum-catalog = { path = "crates/ferrum-catalog" }
-ferrum-pricing = { path = "crates/ferrum-pricing" }
-ferrum-extensions = { path = "crates/ferrum-extensions" }
-ferrum-stock = { path = "crates/ferrum-stock" }
-ferrum-storefront = { path = "crates/ferrum-storefront" }
-ferrum-tenancy = { path = "crates/ferrum-tenancy" }
-ferrum-reviews = { path = "crates/ferrum-reviews" }
-ferrum-vault = { path = "crates/ferrum-vault" }
-ferrum-identity = { path = "crates/ferrum-identity" }
-ferrum-http = { path = "crates/ferrum-http" }
+lynerrum-kernel = { path = "crates/lynerrum-kernel" }
+lynerrum-db = { path = "crates/lynerrum-db" }
+lynerrum-catalog = { path = "crates/lynerrum-catalog" }
+lynerrum-pricing = { path = "crates/lynerrum-pricing" }
+lynerrum-extensions = { path = "crates/lynerrum-extensions" }
+lynerrum-stock = { path = "crates/lynerrum-stock" }
+lynerrum-storefront = { path = "crates/lynerrum-storefront" }
+lynerrum-tenancy = { path = "crates/lynerrum-tenancy" }
+lynerrum-reviews = { path = "crates/lynerrum-reviews" }
+lynerrum-vault = { path = "crates/lynerrum-vault" }
+lynerrum-identity = { path = "crates/lynerrum-identity" }
+lynerrum-http = { path = "crates/lynerrum-http" }
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
-ferrum-net = { path = "crates/ferrum-net" }
-ferrum-journal = { path = "crates/ferrum-journal" }
-ferrum-payments = { path = "crates/ferrum-payments" }
-ferrum-orders = { path = "crates/ferrum-orders" }
-ferrum-trade = { path = "crates/ferrum-trade" }
+lynerrum-net = { path = "crates/lynerrum-net" }
+lynerrum-journal = { path = "crates/lynerrum-journal" }
+lynerrum-payments = { path = "crates/lynerrum-payments" }
+lynerrum-orders = { path = "crates/lynerrum-orders" }
+lynerrum-trade = { path = "crates/lynerrum-trade" }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
 base64 = "0.22"
 csv = "1"

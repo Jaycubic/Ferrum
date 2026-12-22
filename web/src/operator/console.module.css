@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-.meter{height:10px;margin-top:var(--fe-1);background:var(--fe-sunken);border:1px solid var(--fe-line-strong);border-radius:3px;overflow:hidden}
-.meter i{display:block;height:100%;background:var(--fe-accent)}
-.meter[data-high] i{background:var(--fe-danger)}
-.rows li{display:flex;justify-content:space-between;align-items:center;gap:var(--fe-3);min-height:44px;border-top:1px solid var(--fe-line);overflow-wrap:anywhere}
+.meter{height:10px;margin-top:var(--ly-1);background:var(--ly-sunken);border:1px solid var(--ly-line-strong);border-radius:3px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ly-accent)}
+.meter[data-high] i{background:var(--ly-danger)}
+.rows li{display:flex;justify-content:space-between;align-items:center;gap:var(--ly-3);min-height:44px;border-top:1px solid var(--ly-line);overflow-wrap:anywhere}
 .rows li:first-child{border-top:0}
-.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--fe-2);align-items:end}
+.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--ly-2);align-items:end}

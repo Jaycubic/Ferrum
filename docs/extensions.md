@@ -1,6 +1,6 @@
 # Extensions
 
-An extension is a WebAssembly module of at most 1 MB that adds a rule to one shop. It reads JSON and answers JSON. It only proposes: Ferrum checks every answer.
+An extension is a WebAssembly module of at most 1 MB that adds a rule to one shop. It reads JSON and answers JSON. It only proposes: Lynerrum checks every answer.
 
 ## Interface
 
@@ -9,8 +9,8 @@ The module exports three things and imports nothing.
 | Export | Type | Meaning |
 |---|---|---|
 | `memory` | memory | At most 4 MB |
-| `ferrum_alloc` | `(length: i32) -> i32` | Gives the address of `length` free bytes. Ferrum writes the input there |
-| `ferrum_run_v1` | `(address: i32, length: i32) -> i64` | Answers with the address of the output in the upper 32 bits and its length in the lower 32 |
+| `lynerrum_alloc` | `(length: i32) -> i32` | Gives the address of `length` free bytes. Lynerrum writes the input there |
+| `lynerrum_run_v1` | `(address: i32, length: i32) -> i64` | Answers with the address of the output in the upper 32 bits and its length in the lower 32 |
 
 A `start` function is not allowed. Each call gets new memory, so nothing is remembered.
 
@@ -61,7 +61,7 @@ A failing `validate` extension refuses the order. Such rules are often legal one
 
 ## When the shop is busy
 
-All shops share a few database connections and threads, so Ferrum holds no connection while an extension runs, and a shop runs one hook at a time. An extension that needs a few milliseconds never notices. With one that needs half a second, buyers of the same shop get in each other's way, and nobody else's:
+All shops share a few database connections and threads, so Lynerrum holds no connection while an extension runs, and a shop runs one hook at a time. An extension that needs a few milliseconds never notices. With one that needs half a second, buyers of the same shop get in each other's way, and nobody else's:
 
 - **The cart** waits a moment. Then it shows the shop's prices without the offers of its extensions, with the problem `rules_busy`. A visitor must always see the cart, and a total that falls later harms nobody.
 - **The checkout** never goes on without them, because `validate` may forbid the order. After a second it answers 503 `busy`, and the same request can be sent again.

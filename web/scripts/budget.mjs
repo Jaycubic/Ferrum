@@ -16,6 +16,6 @@ for (const [html, limit] of Object.entries(budgets)) {
   if (/<script(?![^>]*\bsrc=)(?![^>]*json)/.test(page) || /\son\w+=/.test(page)) { failed = true; console.error(`${html} has an inline script`); }
 }
 for (const name of readdirSync(new URL("assets/", dist))) {
-  if (name.endsWith(".js") && file(`assets/${name}`).includes("ferrum-mock")) { failed = true; console.error(`${name} contains the mock server`); }
+  if (name.endsWith(".js") && file(`assets/${name}`).includes("lynerrum-mock")) { failed = true; console.error(`${name} contains the mock server`); }
 }
 process.exit(failed ? 1 : 0);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Amounts stay whole minor units. Nothing here divides money as a fraction.
-import type { Money } from "@ferrum/client";
+import type { Money } from "@lynerrum/client";
 
 export const LOCALE = "en-IN";
 const digits = new Map<string, number>();

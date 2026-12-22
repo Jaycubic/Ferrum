@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One word for each state, the same in every workspace.
-import type { FullReview, Order, OrderState, Organisation, PaymentMethod, Return, ReviewReason, Tenant } from "@ferrum/client";
+import type { FullReview, Order, OrderState, Organisation, PaymentMethod, Return, ReviewReason, Tenant } from "@lynerrum/client";
 import type { Tone } from "../ui/kit";
 
 type Label = readonly [Tone, string];

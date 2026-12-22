@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import * as staff from "@ferrum/client/staff";
+import * as staff from "@lynerrum/client/staff";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { Route, Routes, useNavigate } from "react-router";

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules of delivery zones, as the server checks them, so a mistake shows before saving.
-import type { Money } from "@ferrum/client";
+import type { Money } from "@lynerrum/client";
 
 export interface ZoneDraft { key: number; rest: boolean; text: string; min: string; max: string; cost: Money | null; free: Money | null; cod: boolean }
 export const blankZone = (rest: boolean, currency: string): Omit<ZoneDraft, "key"> => ({ rest, text: "", min: "3", max: "6", cost: { amount: 0, currency }, free: null, cod: true });

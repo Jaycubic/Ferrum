@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { HomeSection } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { HomeSection } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { Link } from "react-router";
 import { useGet } from "../lib/api";
 import { Icon } from "../ui/icons";

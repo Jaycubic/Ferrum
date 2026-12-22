@@ -1,8 +1,8 @@
 # Contributing
 
-Issues are welcome: a bug with the steps that show it, a mistake in the [architecture](docs/architecture.md) or the [threat model](docs/security/threat-model.md), or a need that Ferrum does not meet. Never report a vulnerability in an issue: see [SECURITY.md](SECURITY.md).
+Issues are welcome: a bug with the steps that show it, a mistake in the [architecture](docs/architecture.md) or the [threat model](docs/security/threat-model.md), or a need that Lynerrum does not meet. Never report a vulnerability in an issue: see [SECURITY.md](SECURITY.md).
 
-Tasks that are ready to take are labelled [good first issue](https://github.com/Jaycubic/Ferrum/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [help wanted](https://github.com/Jaycubic/Ferrum/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22). Comment on one before you start, so that two people do not do the same work.
+Tasks that are ready to take are labelled [good first issue](https://github.com/Jaycubic/lynerrum/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or [help wanted](https://github.com/Jaycubic/lynerrum/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22). Comment on one before you start, so that two people do not do the same work.
 
 **Your work and its licence.** There is no agreement to sign. You keep the copyright in what you write, and by opening a pull request you offer it under the licence of the part you change, as [LICENSING.md](LICENSING.md) lists. Submit only work that you have the right to share.
 
@@ -11,7 +11,7 @@ Tasks that are ready to take are labelled [good first issue](https://github.com/
 On Linux you need:
 
 - Rust through `rustup`; `rust-toolchain.toml` picks the version,
-- Podman for the test database (for Docker, set `FERRUM_CONTAINER_ENGINE=docker`),
+- Podman for the test database (for Docker, set `LYNERRUM_CONTAINER_ENGINE=docker`),
 - Node 24 for the web pages, elements and design check,
 - `cargo-deny` and Python 3 for the checks,
 - `psql`, `jq`, `curl` and `openssl` to run the whole program in tests.
@@ -28,7 +28,7 @@ scripts/check-licences.sh                              # each source file names 
 scripts/check-migrations.sh                            # no migration on main was changed
 ```
 
-While you work, test one crate: `scripts/test-db.sh cargo test -p ferrum-orders`.
+While you work, test one crate: `scripts/test-db.sh cargo test -p lynerrum-orders`.
 
 For the web pages and elements:
 
@@ -46,8 +46,8 @@ If you change `clients/ts`, run `npm install --ignore-scripts --no-package-lock 
 If you change sign-in, permissions, payments or anything a stranger can reach, also run the attacks:
 
 ```sh
-cargo build --release --locked -p ferrum
-scripts/with-ferrum.sh python3 scripts/attack/run.py
+cargo build --release --locked -p lynerrum
+scripts/with-lynerrum.sh python3 scripts/attack/run.py
 ```
 
 Continuous integration runs these on every pull request, with security and performance checks ([what they cover](docs/security/ci.md)).
@@ -59,7 +59,7 @@ Read [the architecture](docs/architecture.md) first.
 - A module's tables are named only in its own crate. Others call its Rust functions.
 - Database functions take `&mut TenantTx`. SQL is static text with bound parameters.
 - A tenant table has `tenant_id` first in every key, forced row security, and only the grants it needs.
-- `ferrum-http` holds routes and limits, not business rules. Each route has a permission check and an OpenAPI entry, refuses unknown fields and limits sizes.
+- `lynerrum-http` holds routes and limits, not business rules. Each route has a permission check and an OpenAPI entry, refuses unknown fields and limits sizes.
 - `clients/ts/src/contract.ts` describes every route. Change it with the server.
 - State changes are conditional updates. Follow the lock order written at the top of the module's `lib.rs`.
 - No network call inside a transaction.

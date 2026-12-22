@@ -4,9 +4,9 @@ Tokens: [`design/tokens.css`](../../design/tokens.css). Working preview: [`desig
 
 ## Principle: the brand changes, the behaviour does not
 
-A tenant should look like itself. A person who has used one Ferrum shop should still know how the next one works.
+A tenant should look like itself. A person who has used one Lynerrum shop should still know how the next one works.
 
-| A tenant may change | Ferrum keeps |
+| A tenant may change | Lynerrum keeps |
 |---|---|
 | Accent colour, font, corner radius, logo, light or dark mode, density | Layout order of price, total, delivery date and stock |
 | Page sections, images and copy | The **proof line** and what it must contain |
@@ -25,7 +25,7 @@ A tenant should look like itself. A person who has used one Ferrum shop should s
 Three layers. Components may use only the second.
 
 1. **Source values**: hex values, set in one file.
-2. **Roles**: `--fe-bg`, `--fe-surface`, `--fe-ink`, `--fe-accent`, `--fe-danger` and so on.
+2. **Roles**: `--ly-bg`, `--ly-surface`, `--ly-ink`, `--ly-accent`, `--ly-danger` and so on.
 3. **Tenant theme**: a small typed record that sets some roles.
 
 ```json
@@ -69,7 +69,7 @@ No countdown without a real deadline, invented scarcity, pre-ticked extras, guil
 
 ## Embedding
 
-- Elements use shadow DOM. They read `--fe-*` variables from the host page and expose named parts for small adjustments. The price and proof line expose none.
+- Elements use shadow DOM. They read `--ly-*` variables from the host page and expose named parts for small adjustments. The price and proof line expose none.
 - Elements inherit nothing by accident: each sets its own font, size and line height.
 - Panels receive the theme as a checked message, not as CSS.
 - An element adapts to its container, not to the window.

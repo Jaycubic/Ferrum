@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "buy-more"
-description = "Example Ferrum extension: ten percent off a product from three units on."
+description = "Example Lynerrum extension: ten percent off a product from three units on."
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"

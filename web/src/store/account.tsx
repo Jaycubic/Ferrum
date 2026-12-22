@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Address, Id, Me } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { Address, Id, Me } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Navigate, NavLink, useNavigate, useParams, useSearchParams } from "react-router";

@@ -22,7 +22,7 @@ export class Boundary extends Component<{ children: ReactNode }, { failed: boole
 /** After an update the old files are gone. Reload once to get the new ones, but never in a loop. */
 function reloadAfterUpdate(): void {
   window.addEventListener("vite:preloadError", (event) => {
-    const key = "ferrum-reloaded";
+    const key = "lynerrum-reloaded";
     try {
       if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 30_000) return;
       sessionStorage.setItem(key, String(Date.now()));

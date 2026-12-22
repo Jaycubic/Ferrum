@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Category, ShopInfo } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { Category, ShopInfo } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useCallback, useState } from "react";
 import { keyOf, useGet, useSend } from "../lib/api";
@@ -26,7 +26,7 @@ export function useSetPincode() {
   return useSend(shop.setPincode, { done: (cart) => client.setQueryData(keyOf(shop.cart()), cart) });
 }
 
-const KEY = "ferrum-pincode";
+const KEY = "lynerrum-pincode";
 export function usePincode(): [string, (pin: string) => void] {
   const [pin, setPin] = useState(() => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } });
   const save = useCallback((next: string) => { setPin(next); try { localStorage.setItem(KEY, next); } catch { /* private window */ } }, []);

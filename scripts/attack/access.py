@@ -222,7 +222,7 @@ def embed_token(target):
     a.api("PUT", "/v1/settings/embedding", {"origins": [origin]})
     made = a.api("POST", "/v1/embed-tokens", {"origin": origin, "scopes": ["catalog"]}, idempotency=False)
     hold(made.ok, made)
-    token = {"X-Ferrum-Embed": made.json["token"]}
+    token = {"X-Lynerrum-Embed": made.json["token"]}
     reply = a.call("GET", "/shop/products", headers={**token, "Origin": origin})
     hold(reply.ok and reply.header("access-control-allow-origin") == origin, f"the token does not work at its origin: {reply}")
     reply = a.call("GET", "/shop/products", headers={**token, "Origin": "https://evil.example.test"})

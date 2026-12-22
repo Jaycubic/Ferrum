@@ -522,407 +522,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ferrum"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "clap",
- "ferrum-catalog",
- "ferrum-db",
- "ferrum-http",
- "ferrum-identity",
- "ferrum-journal",
- "ferrum-kernel",
- "ferrum-net",
- "ferrum-orders",
- "ferrum-payments",
- "ferrum-pricing",
- "ferrum-stock",
- "ferrum-storefront",
- "ferrum-tenancy",
- "ferrum-trade",
- "ferrum-vault",
- "lettre",
- "serde_json",
- "sqlx",
- "time",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-bench"
-version = "0.1.0"
-dependencies = [
- "clap",
- "ferrum-db",
- "ferrum-kernel",
- "ferrum-stock",
- "sqlx",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-catalog"
-version = "0.1.0"
-dependencies = [
- "csv",
- "ferrum-db",
- "ferrum-kernel",
- "image",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-db"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "ferrum-db",
- "ferrum-kernel",
- "getrandom 0.4.4",
- "serde_json",
- "sha2",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "tracing",
- "trybuild",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-extensions"
-version = "0.1.0"
-dependencies = [
- "ferrum-db",
- "ferrum-kernel",
- "serde",
- "serde_json",
- "sha2",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "tracing",
- "utoipa",
- "uuid",
- "wasmi",
- "wat",
-]
-
-[[package]]
-name = "ferrum-http"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ferrum-catalog",
- "ferrum-db",
- "ferrum-extensions",
- "ferrum-identity",
- "ferrum-journal",
- "ferrum-kernel",
- "ferrum-net",
- "ferrum-orders",
- "ferrum-payments",
- "ferrum-pricing",
- "ferrum-reviews",
- "ferrum-stock",
- "ferrum-storefront",
- "ferrum-tenancy",
- "ferrum-trade",
- "ferrum-vault",
- "form_urlencoded",
- "http-body-util",
- "hyper",
- "hyper-util",
- "image",
- "ring",
- "serde",
- "serde_json",
- "sha2",
- "sqlx",
- "time",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "url",
- "utoipa",
- "uuid",
- "wat",
-]
-
-[[package]]
-name = "ferrum-identity"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "ferrum-db",
- "ferrum-kernel",
- "ferrum-vault",
- "getrandom 0.4.4",
- "ring",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-journal"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "ferrum-db",
- "ferrum-kernel",
- "ferrum-net",
- "ferrum-vault",
- "getrandom 0.4.4",
- "ring",
- "serde",
- "serde_json",
- "sha2",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-kernel"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "serde",
- "serde_json",
- "thiserror",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-net"
-version = "0.1.0"
-dependencies = [
- "ferrum-net",
- "http-body-util",
- "hyper",
- "hyper-util",
- "rustls",
- "rustls-native-certs",
- "thiserror",
- "tokio",
- "tokio-rustls",
- "url",
-]
-
-[[package]]
-name = "ferrum-orders"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "ferrum-catalog",
- "ferrum-db",
- "ferrum-extensions",
- "ferrum-identity",
- "ferrum-journal",
- "ferrum-kernel",
- "ferrum-payments",
- "ferrum-pricing",
- "ferrum-stock",
- "ferrum-storefront",
- "ferrum-vault",
- "getrandom 0.4.4",
- "proptest",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "tracing",
- "utoipa",
- "uuid",
- "wat",
-]
-
-[[package]]
-name = "ferrum-payments"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ferrum-db",
- "ferrum-journal",
- "ferrum-kernel",
- "ferrum-net",
- "ferrum-vault",
- "proptest",
- "ring",
- "serde",
- "serde_json",
- "sha2",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "tracing",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-pricing"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "ferrum-catalog",
- "ferrum-db",
- "ferrum-kernel",
- "ferrum-vault",
- "proptest",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-reviews"
-version = "0.1.0"
-dependencies = [
- "ferrum-db",
- "ferrum-identity",
- "ferrum-journal",
- "ferrum-kernel",
- "ferrum-vault",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-stock"
-version = "0.1.0"
-dependencies = [
- "ferrum-db",
- "ferrum-kernel",
- "proptest",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-storefront"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "ferrum-db",
- "ferrum-kernel",
- "ferrum-vault",
- "proptest",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-tenancy"
-version = "0.1.0"
-dependencies = [
- "ferrum-db",
- "ferrum-identity",
- "ferrum-kernel",
- "ferrum-orders",
- "ferrum-reviews",
- "ferrum-trade",
- "ferrum-vault",
- "getrandom 0.4.4",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "tracing",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-trade"
-version = "0.1.0"
-dependencies = [
- "ferrum-catalog",
- "ferrum-db",
- "ferrum-identity",
- "ferrum-journal",
- "ferrum-kernel",
- "ferrum-orders",
- "ferrum-payments",
- "ferrum-pricing",
- "ferrum-stock",
- "ferrum-storefront",
- "ferrum-vault",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "ferrum-vault"
-version = "0.1.0"
-dependencies = [
- "ferrum-kernel",
- "ring",
- "thiserror",
- "uuid",
-]
-
-[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1480,6 +1079,407 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lynerrum"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "clap",
+ "lettre",
+ "lynerrum-catalog",
+ "lynerrum-db",
+ "lynerrum-http",
+ "lynerrum-identity",
+ "lynerrum-journal",
+ "lynerrum-kernel",
+ "lynerrum-net",
+ "lynerrum-orders",
+ "lynerrum-payments",
+ "lynerrum-pricing",
+ "lynerrum-stock",
+ "lynerrum-storefront",
+ "lynerrum-tenancy",
+ "lynerrum-trade",
+ "lynerrum-vault",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-bench"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "lynerrum-stock",
+ "sqlx",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-catalog"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "image",
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-db"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "trybuild",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-extensions"
+version = "0.1.0"
+dependencies = [
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "wasmi",
+ "wat",
+]
+
+[[package]]
+name = "lynerrum-http"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "form_urlencoded",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "image",
+ "lynerrum-catalog",
+ "lynerrum-db",
+ "lynerrum-extensions",
+ "lynerrum-identity",
+ "lynerrum-journal",
+ "lynerrum-kernel",
+ "lynerrum-net",
+ "lynerrum-orders",
+ "lynerrum-payments",
+ "lynerrum-pricing",
+ "lynerrum-reviews",
+ "lynerrum-stock",
+ "lynerrum-storefront",
+ "lynerrum-tenancy",
+ "lynerrum-trade",
+ "lynerrum-vault",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+ "wat",
+]
+
+[[package]]
+name = "lynerrum-identity"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "lynerrum-vault",
+ "ring",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-journal"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "lynerrum-net",
+ "lynerrum-vault",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-kernel"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-net"
+version = "0.1.0"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "lynerrum-net",
+ "rustls",
+ "rustls-native-certs",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "url",
+]
+
+[[package]]
+name = "lynerrum-orders"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "lynerrum-catalog",
+ "lynerrum-db",
+ "lynerrum-extensions",
+ "lynerrum-identity",
+ "lynerrum-journal",
+ "lynerrum-kernel",
+ "lynerrum-payments",
+ "lynerrum-pricing",
+ "lynerrum-stock",
+ "lynerrum-storefront",
+ "lynerrum-vault",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "wat",
+]
+
+[[package]]
+name = "lynerrum-payments"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "lynerrum-db",
+ "lynerrum-journal",
+ "lynerrum-kernel",
+ "lynerrum-net",
+ "lynerrum-vault",
+ "proptest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-pricing"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "lynerrum-catalog",
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "lynerrum-vault",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-reviews"
+version = "0.1.0"
+dependencies = [
+ "lynerrum-db",
+ "lynerrum-identity",
+ "lynerrum-journal",
+ "lynerrum-kernel",
+ "lynerrum-vault",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-stock"
+version = "0.1.0"
+dependencies = [
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "proptest",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-storefront"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "lynerrum-db",
+ "lynerrum-kernel",
+ "lynerrum-vault",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-tenancy"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "lynerrum-db",
+ "lynerrum-identity",
+ "lynerrum-kernel",
+ "lynerrum-orders",
+ "lynerrum-reviews",
+ "lynerrum-trade",
+ "lynerrum-vault",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-trade"
+version = "0.1.0"
+dependencies = [
+ "lynerrum-catalog",
+ "lynerrum-db",
+ "lynerrum-identity",
+ "lynerrum-journal",
+ "lynerrum-kernel",
+ "lynerrum-orders",
+ "lynerrum-payments",
+ "lynerrum-pricing",
+ "lynerrum-stock",
+ "lynerrum-storefront",
+ "lynerrum-vault",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "lynerrum-vault"
+version = "0.1.0"
+dependencies = [
+ "lynerrum-kernel",
+ "ring",
+ "thiserror",
+ "uuid",
+]
 
 [[package]]
 name = "matchers"

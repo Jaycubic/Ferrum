@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Member, Money } from "@ferrum/client";
-import * as trade from "@ferrum/client/trade";
+import type { Member, Money } from "@lynerrum/client";
+import * as trade from "@lynerrum/client/trade";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useGet, useList, useSend } from "../lib/api";

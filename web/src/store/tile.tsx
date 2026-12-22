@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Money, ProductCard } from "@ferrum/client";
+import type { Money, ProductCard } from "@lynerrum/client";
 import { Link } from "react-router";
 import { Amount, cx, Picture, Stars } from "../ui/kit";
 import s from "./store.module.css";

@@ -1,8 +1,8 @@
 {
-  "name": "@ferrum/web",
+  "name": "@lynerrum/web",
   "version": "0.1.0",
   "private": true,
-  "description": "Store, Desk, Trade and Console: the web interface of Ferrum",
+  "description": "Store, Desk, Trade and Console: the web interface of Lynerrum",
   "license": "AGPL-3.0-only",
   "type": "module",
   "engines": { "node": ">=22.12" },

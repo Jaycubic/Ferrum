@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const blocks = {};
 for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-  const colours = Object.fromEntries([...body.matchAll(/--fe-([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
+  const colours = Object.fromEntries([...body.matchAll(/--ly-([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
   // One block can serve several selectors, and one selector can have several blocks.
   for (const one of selector.split(",").map((x) => x.trim())) blocks[one] = { ...blocks[one], ...colours };
 }
@@ -32,7 +32,7 @@ pairs.push(["on-accent", "accent", 4.5], ["on-accent", "accent-strong", 4.5]);
 
 let failures = 0;
 let checks = 0;
-for (const tenant of ["ferrum", "terra", "vana"]) {
+for (const tenant of ["lynerrum", "terra", "vana"]) {
   for (const mode of ["light", "dark"]) {
     const t = {
       ...blocks[":root"],

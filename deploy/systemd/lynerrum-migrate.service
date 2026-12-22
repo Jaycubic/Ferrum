@@ -1,0 +1,42 @@
+# Brings the tables up to date. Start it by hand during an upgrade:
+#   systemctl start lynerrum-migrate
+[Unit]
+Description=Update the tables of Lynerrum
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/lynerrum migrate
+LoadCredential=owner_url:/etc/lynerrum/secrets/owner_url
+Environment=LYNERRUM_OWNER_URL_FILE=%d/owner_url
+TimeoutStartSec=1h
+
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// One set, drawn for Ferrum: 20 unit grid, 1.75 stroke, square ends and mitred corners, like cut bar stock.
+// One set, drawn for Lynerrum: 20 unit grid, 1.75 stroke, square ends and mitred corners, like cut bar stock.
 const PATHS = {
   search: "M12.8 12.8 17.5 17.5M8.5 14a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z",
   cart: "M1.5 3H4l2 10h9.5L17.5 6H4.8M7 17h1M14 17h1",

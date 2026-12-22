@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The shapes that travel between Ferrum's server and its clients. Rust handlers and
+// The shapes that travel between Lynerrum's server and its clients. Rust handlers and
 // the web interface are both built from this file. Change it here first.
 //
 // Rules for every route:
@@ -164,7 +164,7 @@ export type HomeSection =
 //     ShopSettings = Omit<ShopInfo, "categories" | "theme_css" | "logo" | "home"> & { logo_id: Id | null, home: HomeSection with media_id for media,
 //         return_days?: number }   how long after delivery a buyer may ask for a return, 0 to 90, 7 unless set
 //     A shop nobody has set up answers with neutral defaults. Text that claims a discount, low stock or a
-//     fast delivery is refused with 422 `claim_without_evidence`: Ferrum shows those itself, from data.
+//     fast delivery is refused with 422 `claim_without_evidence`: Lynerrum shows those itself, from data.
 // GET /v1/settings/delivery  settings:read (404 until saved), PUT /v1/settings/delivery  settings:write
 export interface DeliveryRules {
   /** GST code of the state goods leave from, such as "27". */
@@ -319,7 +319,7 @@ export interface Payment {
   amount: Money; refunded: Money; /** Taken back by the buyer's bank. */ charged_back: Money; gateway_payment_id: string | null; failure: string | null;
   created_at: Time; settled_at: Time | null;
 }
-/** Where the gateway and Ferrum disagree. A person must look. */
+/** Where the gateway and Lynerrum disagree. A person must look. */
 export interface PaymentDifference { payment_id: Id; kind: "amount" | "currency" | "stuck" | "refunded_elsewhere" | "refund"; seen: number | null; times: number; last_at: Time }
 // GET /v1/settings/payments     settings:read   PaymentSettings
 // PUT /v1/settings/payments     settings:write  PaymentSettingsInput -> PaymentSettings  (staff need a fresh sign-in)
@@ -454,7 +454,7 @@ export interface JournalSeal { seal_no: number; first_seq: number; last_seq: num
 // GET /v1/journal?entity_id=   reports:read  Page<JournalEntry>, newest first
 // GET /v1/journal/seals        reports:read  Page<JournalSeal>, newest first
 // GET /v1/journal/key          reports:read  { algorithm: "Ed25519", public_key: string }   checks the seals
-// A webhook is a POST with `ferrum-event-id` and `ferrum-signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`.
+// A webhook is a POST with `lynerrum-event-id` and `lynerrum-signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`.
 // Events: order.placed order.paid order.dispatched order.completed order.cancelled order.refunded return.requested stock.low product.updated
 
 // ---------------------------------------------------------------- extensions
@@ -471,7 +471,7 @@ export interface Extension { id: Id; name: string; hook: "discount" | "shipping"
 
 // GET/PUT /v1/settings/embedding  { origins: string[] }   settings:read / settings:write and a fresh sign-in
 // POST /v1/embed-tokens  { origin, scopes: ("catalog" | "cart")[] } -> { token, expires_at }   settings:write (no Idempotency-Key)
-// A token goes in the header `X-Ferrum-Embed`; /shop/info, /shop/products*, /shop/cart* and /shop/delivery accept it with CORS for its origin.
+// A token goes in the header `X-Lynerrum-Embed`; /shop/info, /shop/products*, /shop/cart* and /shop/delivery accept it with CORS for its origin.
 //   It lasts 15 minutes; 401 `embed_token` means: ask the host's server for a new one. Reviews and everything
 //   about a person stay closed. Of all cookies only the cart's passes.
 // POST /v1/host-sessions { subject, email, name } -> { token, expires_at }   customers:write, API keys only: staff get 403 `key_required` (no Idempotency-Key): for a host application's user, 10 minutes, works once
@@ -482,22 +482,22 @@ export interface Extension { id: Id; name: string; hook: "discount" | "shipping"
 
 /** Messages between a panel at /panel/desk or /panel/trade and the page around it. docs/embedding.md has the rules. */
 export type PanelToHost =
-  | { ferrum: 1; type: "ready" }
-  | { ferrum: 1; type: "resize"; height: number }
-  | { ferrum: 1; type: "navigate"; path: string }
-  | { ferrum: 1; type: "signed_out" };
+  | { lynerrum: 1; type: "ready" }
+  | { lynerrum: 1; type: "resize"; height: number }
+  | { lynerrum: 1; type: "navigate"; path: string }
+  | { lynerrum: 1; type: "signed_out" };
 export type HostToPanel =
-  | { ferrum: 1; type: "session"; token: string }
-  | { ferrum: 1; type: "mode"; mode: "light" | "dark" }
-  | { ferrum: 1; type: "open"; path: string };
+  | { lynerrum: 1; type: "session"; token: string }
+  | { lynerrum: 1; type: "mode"; mode: "light" | "dark" }
+  | { lynerrum: 1; type: "open"; path: string };
 
 // ---------------------------------------------------------------- pages
-// `ferrum serve --web <dir>` serves a build with index.html (Store), desk.html, trade-desk.html and operator.html
+// `lynerrum serve --web <dir>` serves a build with index.html (Store), desk.html, trade-desk.html and operator.html
 // (or desk/index.html and so on), and hashed files in /assets.
 // Store pages: /p/{product slug} and /c/{category slug} answer 404 when there is none. Every other path that is
 // not of the API gives the Store page. /checkout and /trade-desk have their own content policy, the only one that lets the payment
 // provider in, so open it with a full page load, not by client routing.
-// The server writes into <script type="application/json" id="ferrum-data"> what these addresses would answer:
+// The server writes into <script type="application/json" id="lynerrum-data"> what these addresses would answer:
 export type FirstData = { "/shop/info"?: ShopInfo; panel?: { origins: string[] } } & Record<`/shop/products/${string}`, ShopProduct>;
 
 // ---------------------------------------------------------------- console

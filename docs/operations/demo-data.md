@@ -1,4 +1,4 @@
-# What `ferrum demo` prints
+# What `lynerrum demo` prints
 
 The attack suite, the load tests and the end-to-end tests all read this. The command writes one JSON object to standard output and nothing else. Every value is invented and different on each run, except names. It refuses to run on a database that already has tenants, so nobody fills a real shop with it.
 

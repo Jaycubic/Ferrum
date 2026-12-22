@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The first screen is work that needs action, not a wall of numbers.
-import type { Today } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+import type { Today } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { Link } from "react-router";
 import { useGet, useList } from "../lib/api";
 import { date, moment, shortDate } from "../lib/dates";

@@ -1,6 +1,6 @@
 # What the workflows check
 
-Which of the [twenty threats](threat-model.md) each workflow covers, and what none of them does. A green tick means that these checks passed. It does not mean that Ferrum is safe.
+Which of the [twenty threats](threat-model.md) each workflow covers, and what none of them does. A green tick means that these checks passed. It does not mean that Lynerrum is safe.
 
 ## The workflows
 
@@ -17,11 +17,11 @@ The rules for the workflows themselves: only the rights each job needs; every ac
 
 ## Threats
 
-`attack` means a function in [`scripts/attack`](../../scripts/attack), which `dast.yml` runs against the real program. Until a part of Ferrum exists its attacks report "not built yet", so read the job's summary and not only its colour.
+`attack` means a function in [`scripts/attack`](../../scripts/attack), which `dast.yml` runs against the real program. Until a part of Lynerrum exists its attacks report "not built yet", so read the job's summary and not only its colour.
 
 | # | Threat | Covered by |
 |---|---|---|
-| T1 | Another tenant's data | Attacks `no_login`, `stock_of_another_shop`, `ids_of_another_shop`, `customer_elsewhere`, `receipts`, `host_header`, `undocumented_routes`. The database's own audit runs with each `ferrum migrate`. `check-modules.sh` |
+| T1 | Another tenant's data | Attacks `no_login`, `stock_of_another_shop`, `ids_of_another_shop`, `customer_elsewhere`, `receipts`, `host_header`, `undocumented_routes`. The database's own audit runs with each `lynerrum migrate`. `check-modules.sh` |
 | T2 | Tenant setting on a reused connection | Rust tests in `ci.yml` |
 | T3 | Races | Attacks `stock_race`, `coupon_race`, `flash_sale`. The benchmark and the load tests, followed by questions to the database |
 | T4 | Retries | Attacks `repeated_request`, `reused_key`, `double_checkout`. Database: no order is paid twice |
@@ -57,8 +57,8 @@ The rules for the workflows themselves: only the rights each job needs; every ac
 On Linux with Podman, `jq`, `psql` and Python 3:
 
 ```sh
-cargo build --release --locked -p ferrum
-scripts/with-ferrum.sh python3 scripts/attack/run.py
-scripts/with-ferrum.sh perf/run.sh
-scripts/with-ferrum.sh scripts/restore-drill.sh
+cargo build --release --locked -p lynerrum
+scripts/with-lynerrum.sh python3 scripts/attack/run.py
+scripts/with-lynerrum.sh perf/run.sh
+scripts/with-lynerrum.sh scripts/restore-drill.sh
 ```

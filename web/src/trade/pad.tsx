@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The contract catalogue as an order sheet. A buyer types down the quantity column and never needs the mouse.
-import type { TradeRow } from "@ferrum/client";
-import * as trade from "@ferrum/client/trade";
+import type { TradeRow } from "@lynerrum/client";
+import * as trade from "@lynerrum/client/trade";
 import { memo, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
 import { useList, useSend } from "../lib/api";

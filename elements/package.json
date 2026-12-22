@@ -1,13 +1,13 @@
 {
-  "name": "@ferrum/elements",
+  "name": "@lynerrum/elements",
   "version": "0.1.0",
-  "description": "Ferrum products, prices and cart as custom elements for any web page",
+  "description": "Lynerrum products, prices and cart as custom elements for any web page",
   "license": "Apache-2.0",
   "type": "module",
   "files": ["dist"],
-  "exports": { ".": "./dist/ferrum-elements.js" },
+  "exports": { ".": "./dist/lynerrum-elements.js" },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --minify --format=esm --target=es2022 --legal-comments=none --outfile=dist/ferrum-elements.js",
+    "build": "esbuild src/index.ts --bundle --minify --format=esm --target=es2022 --legal-comments=none --outfile=dist/lynerrum-elements.js",
     "typecheck": "tsc --noEmit",
     "size": "node scripts/size.mjs",
     "check": "npm run typecheck && npm run build && npm run size"

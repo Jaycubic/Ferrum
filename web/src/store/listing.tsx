@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Search results and category pages. The address holds every filter, so a list can be shared.
-import type { SearchResult } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import type { SearchResult } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";

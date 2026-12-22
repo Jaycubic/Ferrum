@@ -9,7 +9,7 @@ export const options = {
   scenarios: {
     wholesale: { executor: "constant-vus", vus: long ? 6 : 3, duration: long ? "2m" : "20s" },
   },
-  thresholds: { ...thresholds({ "trade-catalog": 600, "trade-quote": 1500, "trade-order": 4000 }), ferrum_orders: ["count>0"] },
+  thresholds: { ...thresholds({ "trade-catalog": 600, "trade-quote": 1500, "trade-order": 4000 }), lynerrum_orders: ["count>0"] },
   summaryTrendStats: ["med", "p(95)", "p(99)", "max"],
 };
 

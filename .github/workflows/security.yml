@@ -117,20 +117,20 @@ jobs:
       - run: scripts/ci/tool.sh "$RUNNER_TEMP/bin" trivy
       - name: How the image, the workflows and the examples are set up
         run: '"$RUNNER_TEMP/bin/trivy" config --exit-code 1 --severity MEDIUM,HIGH,CRITICAL --skip-dirs "**/node_modules" .'
-      - run: docker build --file Containerfile --tag ferrum:check .
+      - run: docker build --file Containerfile --tag lynerrum:check .
       - name: What is inside the image
         run: |
-          "$RUNNER_TEMP/bin/trivy" image --format sarif --output trivy.sarif ferrum:check
-          "$RUNNER_TEMP/bin/trivy" image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed ferrum:check
-      - run: scripts/ci/check-image.sh ferrum:check
+          "$RUNNER_TEMP/bin/trivy" image --format sarif --output trivy.sarif lynerrum:check
+          "$RUNNER_TEMP/bin/trivy" image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed lynerrum:check
+      - run: scripts/ci/check-image.sh lynerrum:check
       - name: List of materials, from the lockfiles
         run: |
-          "$RUNNER_TEMP/bin/trivy" filesystem --format cyclonedx --skip-dirs perf --output ferrum.cdx.json .
-          jq -e '.components | length > 50' ferrum.cdx.json
+          "$RUNNER_TEMP/bin/trivy" filesystem --format cyclonedx --skip-dirs perf --output lynerrum.cdx.json .
+          jq -e '.components | length > 50' lynerrum.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: materials
-          path: ferrum.cdx.json
+          path: lynerrum.cdx.json
           retention-days: 30
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

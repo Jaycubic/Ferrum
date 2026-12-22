@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { FullReview, ReviewReason } from "@ferrum/client";
-import * as staff from "@ferrum/client/staff";
+import type { FullReview, ReviewReason } from "@lynerrum/client";
+import * as staff from "@lynerrum/client/staff";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useGet, useList, useSend } from "../lib/api";

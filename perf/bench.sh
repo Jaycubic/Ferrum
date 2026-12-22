@@ -7,10 +7,10 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 results=${1:-$here/results}
 mkdir -p "$results"
-bin=${CARGO_TARGET_DIR:-$here/../target}/release/ferrum-bench
+bin=${CARGO_TARGET_DIR:-$here/../target}/release/lynerrum-bench
 rounds=3 seconds=3
-[ "${FERRUM_LOAD:-short}" = long ] && rounds=5 seconds=8
+[ "${LYNERRUM_LOAD:-short}" = long ] && rounds=5 seconds=8
 
-FERRUM_TEST_BENCH=1 "$here/../scripts/test-db.sh" \
+LYNERRUM_TEST_BENCH=1 "$here/../scripts/test-db.sh" \
     "$bin" --buyers 200 --seconds "$seconds" --rounds "$rounds" | tee "$results/stock.txt"
 python3 "$here/check_bench.py" "$results/stock.txt" "$here/baseline.json"

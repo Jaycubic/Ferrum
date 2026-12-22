@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# One shop server: PostgreSQL, Ferrum and Caddy, which has the certificates.
+# One shop server: PostgreSQL, Lynerrum and Caddy, which has the certificates.
 # docs/operations/install.md explains each step.
 #   cp .env.example .env && ./init-secrets.sh
 #   podman compose up -d      (or: docker compose up -d)
-name: ferrum
+name: lynerrum
 
-x-ferrum: &ferrum
-  image: ${FERRUM_IMAGE:?copy .env.example to .env}
+x-lynerrum: &lynerrum
+  image: ${LYNERRUM_IMAGE:?copy .env.example to .env}
   restart: unless-stopped
   read_only: true
   cap_drop: [ALL]
@@ -28,9 +28,9 @@ services:
     secrets: [admin_password, owner_password, app_password, worker_password, console_password, backup_password]
     volumes:
       - data:/var/lib/postgresql
-      - ./postgres/first-start.sh:/docker-entrypoint-initdb.d/10-ferrum.sh:ro
-      - ../crates/ferrum-db/roles.sql:/ferrum/roles.sql:ro
-      - ./postgres/backup-role.sql:/ferrum/backup-role.sql:ro
+      - ./postgres/first-start.sh:/docker-entrypoint-initdb.d/10-lynerrum.sh:ro
+      - ../crates/lynerrum-db/roles.sql:/lynerrum/roles.sql:ro
+      - ./postgres/backup-role.sql:/lynerrum/backup-role.sql:ro
     # The entry script changes to the user postgres, and needs these to do so.
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
@@ -41,61 +41,61 @@ services:
     stop_grace_period: 1m
     healthcheck:
       # Over TCP: the server that runs during the first set-up does not listen there.
-      test: [CMD, pg_isready, -q, -h, 127.0.0.1, -U, postgres, -d, ferrum]
+      test: [CMD, pg_isready, -q, -h, 127.0.0.1, -U, postgres, -d, lynerrum]
       interval: 5s
       timeout: 3s
       retries: 30
     logging: *logging
 
   migrate:
-    <<: *ferrum
+    <<: *lynerrum
     command: [migrate]
     restart: "no"
     networks: [inside]
     environment:
-      FERRUM_OWNER_URL_FILE: /run/secrets/owner_url
+      LYNERRUM_OWNER_URL_FILE: /run/secrets/owner_url
     secrets: [owner_url]
     depends_on:
       database: { condition: service_healthy }
 
   serve:
-    <<: *ferrum
+    <<: *lynerrum
     command:
       - serve
       - --listen=0.0.0.0:7400
-      - --web=/usr/share/ferrum/web
+      - --web=/usr/share/lynerrum/web
       # Caddy is the only one on this network, so its word about visitors counts.
       - --trusted-proxy=172.30.74.0/24
     # "outside" because it asks the payment provider to prepare payments.
     networks: [inside, proxy, outside]
     environment:
-      FERRUM_APP_URL_FILE: /run/secrets/app_url
-      FERRUM_CONSOLE_URL_FILE: /run/secrets/console_url
-      FERRUM_MASTER_KEY_FILE: /run/secrets/master_key
-      FERRUM_CONSOLE_HOSTS: ${FERRUM_CONSOLE_HOSTS:-}
-      FERRUM_SHOP_DOMAIN: ${FERRUM_SHOP_DOMAIN:-}
-      FERRUM_SIGN_UP: ${FERRUM_SIGN_UP:-off}
-      FERRUM_CLOSING_DAYS: ${FERRUM_CLOSING_DAYS:-30}
-      FERRUM_LOG: ${FERRUM_LOG:-info}
+      LYNERRUM_APP_URL_FILE: /run/secrets/app_url
+      LYNERRUM_CONSOLE_URL_FILE: /run/secrets/console_url
+      LYNERRUM_MASTER_KEY_FILE: /run/secrets/master_key
+      LYNERRUM_CONSOLE_HOSTS: ${LYNERRUM_CONSOLE_HOSTS:-}
+      LYNERRUM_SHOP_DOMAIN: ${LYNERRUM_SHOP_DOMAIN:-}
+      LYNERRUM_SIGN_UP: ${LYNERRUM_SIGN_UP:-off}
+      LYNERRUM_CLOSING_DAYS: ${LYNERRUM_CLOSING_DAYS:-30}
+      LYNERRUM_LOG: ${LYNERRUM_LOG:-info}
     secrets: [app_url, console_url, master_key]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
   worker:
-    <<: *ferrum
+    <<: *lynerrum
     command: [worker]
     # "outside" because it sends webhooks, mail and refunds.
     networks: [inside, outside]
     environment:
-      FERRUM_WORKER_URL_FILE: /run/secrets/worker_url
-      FERRUM_MASTER_KEY_FILE: /run/secrets/master_key
-      FERRUM_LOG: ${FERRUM_LOG:-info}
-      FERRUM_MAIL: ${FERRUM_MAIL:-off}
-      FERRUM_MAIL_FROM: ${FERRUM_MAIL_FROM:-}
-      FERRUM_SMTP_HOST: ${FERRUM_SMTP_HOST:-}
-      FERRUM_SMTP_PORT: ${FERRUM_SMTP_PORT:-465}
-      FERRUM_SMTP_USER: ${FERRUM_SMTP_USER:-}
-      FERRUM_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      LYNERRUM_WORKER_URL_FILE: /run/secrets/worker_url
+      LYNERRUM_MASTER_KEY_FILE: /run/secrets/master_key
+      LYNERRUM_LOG: ${LYNERRUM_LOG:-info}
+      LYNERRUM_MAIL: ${LYNERRUM_MAIL:-off}
+      LYNERRUM_MAIL_FROM: ${LYNERRUM_MAIL_FROM:-}
+      LYNERRUM_SMTP_HOST: ${LYNERRUM_SMTP_HOST:-}
+      LYNERRUM_SMTP_PORT: ${LYNERRUM_SMTP_PORT:-465}
+      LYNERRUM_SMTP_USER: ${LYNERRUM_SMTP_USER:-}
+      LYNERRUM_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
     secrets: [worker_url, master_key, smtp_password]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -109,9 +109,9 @@ services:
       - "${HTTPS_PORT:-443}:443"
       - "${HTTPS_PORT:-443}:443/udp"
     environment:
-      FERRUM_HOSTS: ${FERRUM_HOSTS:?the addresses of the shops, in .env}
+      LYNERRUM_HOSTS: ${LYNERRUM_HOSTS:?the addresses of the shops, in .env}
       ACME_EMAIL: ${ACME_EMAIL:?where to warn about certificates, in .env}
-      FERRUM_UPSTREAM: serve:7400
+      LYNERRUM_UPSTREAM: serve:7400
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certificates:/data
@@ -130,12 +130,12 @@ services:
     profiles: [tools]
     networks: [inside]
     user: "${BACKUP_USER:-0}"
-    entrypoint: [/ferrum/backup.sh, /backups]
+    entrypoint: [/lynerrum/backup.sh, /backups]
     environment:
-      FERRUM_BACKUP_URL_FILE: /run/secrets/backup_url
+      LYNERRUM_BACKUP_URL_FILE: /run/secrets/backup_url
     secrets: [backup_url]
     volumes:
-      - ../scripts/backup.sh:/ferrum/backup.sh:ro
+      - ../scripts/backup.sh:/lynerrum/backup.sh:ro
       - ${BACKUP_FOLDER:-./backups}:/backups
     read_only: true
     tmpfs: [/tmp]

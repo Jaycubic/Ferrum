@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ProblemError } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
+import { ProblemError } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
 import { afterEach, expect, test, vi } from "vitest";
 import { api, keyOf, queries } from "../src/lib/api";
 import { enterFromHost } from "../src/lib/host-session";

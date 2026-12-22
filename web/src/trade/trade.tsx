@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Organisation } from "@ferrum/client";
-import * as shop from "@ferrum/client/shop";
-import * as trade from "@ferrum/client/trade";
+import type { Organisation } from "@lynerrum/client";
+import * as shop from "@lynerrum/client/shop";
+import * as trade from "@lynerrum/client/trade";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect } from "react";
 import { Route, Routes } from "react-router";

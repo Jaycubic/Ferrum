@@ -1,5 +1,5 @@
 {
-  "name": "@ferrum/lighthouse",
+  "name": "@lynerrum/lighthouse",
   "private": true,
   "description": "Measures the Store on a phone. Only CI uses it",
   "license": "AGPL-3.0-only",

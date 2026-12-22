@@ -10,24 +10,24 @@ The host's server holds an API key and calls `/v1`. The key never goes to a brow
 
 1. The host's server calls `POST /v1/embed-tokens` with `{ "origin": "https://www.example.test", "scopes": ["catalog", "cart"] }`.
 2. It gives the token to its page. The token is public by nature: anyone who opens the page can read it.
-3. The page sends it as `X-Ferrum-Embed`.
+3. The page sends it as `X-Lynerrum-Embed`.
 
 | Scope | Opens |
 |---|---|
 | `catalog` | Reading `/shop/info`, `/shop/products` and below, `/shop/delivery` |
 | `cart` | `/shop/cart` and below |
 
-A token is signed, not stored. It works for one shop, one origin and 15 minutes. Taking the origin off the list ends all its tokens at once. Ferrum removes every cookie but the cart's from such requests and answers, so a host page cannot learn who is signed in.
+A token is signed, not stored. It works for one shop, one origin and 15 minutes. Taking the origin off the list ends all its tokens at once. Lynerrum removes every cookie but the cart's from such requests and answers, so a host page cannot learn who is signed in.
 
 Browsers keep the cart's cookie apart for each host site, and some block it. A cart begun in an element is therefore not yet the cart of the shop's own pages.
 
-Ferrum serves the script of the elements itself, at every address of a shop:
+Lynerrum serves the script of the elements itself, at every address of a shop:
 
 ```html
-<script type="module" src="https://shop.example.test/elements/ferrum-elements.js"></script>
+<script type="module" src="https://shop.example.test/elements/lynerrum-elements.js"></script>
 ```
 
-It comes from `elements/` in the web directory (`serve --web`). The image and the release archive hold it there. For a server from source, build `elements/` and copy `dist/ferrum-elements.js` to `web/dist/elements/`.
+It comes from `elements/` in the web directory (`serve --web`). The image and the release archive hold it there. For a server from source, build `elements/` and copy `dist/lynerrum-elements.js` to `web/dist/elements/`.
 
 The script files in that folder are sent with `Access-Control-Allow-Origin: *` and `Cross-Origin-Resource-Policy: cross-origin`, because browsers load a module from another site only then. They hold no data of a shop. Nothing else gets these two headers from the web directory, so other sites cannot read pages, `/assets` or any other file. Browsers keep the script for an hour and then ask whether it has changed, so an upgrade reaches host pages within that time.
 
@@ -43,7 +43,7 @@ A panel is a whole screen in a frame:
 
 `/panel/trade` and `/panel/desk` may stand in frames on listed origins only (`frame-ancestors`). All other pages refuse every frame.
 
-Both sides talk with `postMessage`. Every message is an object with `ferrum: 1` and a `type`.
+Both sides talk with `postMessage`. Every message is an object with `lynerrum: 1` and a `type`.
 
 | From | `type` | More | Meaning |
 |---|---|---|---|

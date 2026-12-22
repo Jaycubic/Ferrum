@@ -24,19 +24,19 @@ export function InPanel({ base, onSession, children }: { base: string; onSession
       if (m.type === "session" && latest.current.onSession) { lastToken = performance.now(); void latest.current.onSession(m.token).then((ok) => {
         if (ok || performance.now() - lastRefusal < QUIET) return;
         lastRefusal = performance.now();
-        p.send({ ferrum: 1, type: "signed_out" });
+        p.send({ lynerrum: 1, type: "signed_out" });
       }); }
     });
     panel.current = p;
-    const off = onSignedOut(() => { if (performance.now() - lastToken > QUIET) p.send({ ferrum: 1, type: "signed_out" }); });
-    p.send({ ferrum: 1, type: "ready" });
+    const off = onSignedOut(() => { if (performance.now() - lastToken > QUIET) p.send({ lynerrum: 1, type: "signed_out" }); });
+    p.send({ lynerrum: 1, type: "ready" });
     const root = document.getElementById("root");
     let height = 0;
-    const watch = new ResizeObserver(() => { const h = Math.ceil(root?.getBoundingClientRect().height ?? 0); if (h && h !== height) { height = h; p.send({ ferrum: 1, type: "resize", height: h }); } });
+    const watch = new ResizeObserver(() => { const h = Math.ceil(root?.getBoundingClientRect().height ?? 0); if (h && h !== height) { height = h; p.send({ lynerrum: 1, type: "resize", height: h }); } });
     if (root) watch.observe(root);
     return () => { off(); watch.disconnect(); p.stop(); panel.current = null; };
   }, [base, origins]);
   // The path only: a query can hold what a person searched for, and an invitation's path is a secret.
-  useEffect(() => { if (!pathname.startsWith("/invite/")) panel.current?.send({ ferrum: 1, type: "navigate", path: base + (pathname === "/" ? "" : pathname) }); }, [base, pathname]);
+  useEffect(() => { if (!pathname.startsWith("/invite/")) panel.current?.send({ lynerrum: 1, type: "navigate", path: base + (pathname === "/" ? "" : pathname) }); }, [base, pathname]);
   return <Framed value>{children}</Framed>;
 }
