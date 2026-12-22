@@ -9,22 +9,37 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-axum.workspace = true
+base64.workspace = true
 clap.workspace = true
+ferrum-catalog.workspace = true
 ferrum-db.workspace = true
 ferrum-http.workspace = true
+ferrum-identity.workspace = true
+ferrum-journal.workspace = true
+ferrum-kernel.workspace = true
+ferrum-net.workspace = true
+ferrum-orders.workspace = true
+ferrum-payments.workspace = true
+ferrum-pricing.workspace = true
 ferrum-stock.workspace = true
-tokio = { workspace = true, features = ["net", "signal"] }
+ferrum-storefront.workspace = true
+ferrum-tenancy.workspace = true
+ferrum-trade.workspace = true
+ferrum-vault.workspace = true
+lettre.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["net", "signal", "sync"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 ferrum-db = { workspace = true, features = ["test-support"] }
-ferrum-kernel.workspace = true
-serde_json.workspace = true
+ferrum-net = { workspace = true, features = ["test-support"] }
 sqlx.workspace = true
 tokio = { workspace = true, features = ["io-util", "process"] }
-uuid.workspace = true
 
 [lints]
 workspace = true

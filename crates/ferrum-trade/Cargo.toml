@@ -1,0 +1,36 @@
+[package]
+name = "ferrum-trade"
+description = "Wholesale: organisations, their members, contracts, approvals and credit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ferrum-catalog.workspace = true
+ferrum-db.workspace = true
+ferrum-identity.workspace = true
+ferrum-journal.workspace = true
+ferrum-kernel.workspace = true
+ferrum-orders.workspace = true
+ferrum-payments.workspace = true
+ferrum-pricing.workspace = true
+ferrum-stock.workspace = true
+ferrum-storefront.workspace = true
+ferrum-vault.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+ferrum-db = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["sync"] }
+
+[lints]
+workspace = true

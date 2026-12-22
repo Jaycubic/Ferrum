@@ -1,0 +1,135 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    name: Build for ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag, the version and the main branch agree
+        run: scripts/ci/check-tag.sh "$GITHUB_REF_NAME"
+      # No cache here on purpose: nothing from an earlier job may reach a release.
+      # The archive and the image come from the same build, so they hold the same program.
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p out
+          docker build --file Containerfile --target files --output "type=local,dest=files" .
+          docker build --file Containerfile --tag "ferrum:$ARCH" .
+          scripts/ci/check-image.sh "ferrum:$ARCH"
+          docker save --output "out/image-$ARCH.tar" "ferrum:$ARCH"
+          scripts/ci/package.sh "${GITHUB_REF_NAME#v}" "$ARCH" files out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.arch }}
+          path: out
+          if-no-files-found: error
+          retention-days: 3
+
+  materials:
+    name: List what is inside
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci/tool.sh "$RUNNER_TEMP/bin" trivy
+      - name: Software bill of materials, from the lockfiles
+        run: |
+          mkdir -p out
+          "$RUNNER_TEMP/bin/trivy" filesystem --format cyclonedx --skip-dirs perf --output "out/ferrum-${GITHUB_REF_NAME#v}.cdx.json" .
+          jq -e '.components | length > 50' "out/ferrum-${GITHUB_REF_NAME#v}.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-materials
+          path: out
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [build, materials]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # The owner approves every release here: Settings, Environments, release.
+    environment: release
+    permissions:
+      contents: write # to make the draft release
+      packages: write # to push the image
+      id-token: write # to sign the provenance
+      attestations: write # to store it
+    steps:
+      # Only finished files are used here. No code from the repository or from
+      # another project runs in the job that may publish.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-*
+          path: out
+          merge-multiple: true
+      - name: Push the image
+        id: image
+        env:
+          TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/jaycubic/ferrum
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          parts=()
+          for arch in x86_64 aarch64; do
+            docker load --input "out/image-$arch.tar"
+            docker tag "ferrum:$arch" "$IMAGE:$version-$arch"
+            docker push "$IMAGE:$version-$arch"
+            parts+=("$IMAGE:$version-$arch")
+            rm "out/image-$arch.tar"
+          done
+          # There is no "latest": people should choose the version they run.
+          docker buildx imagetools create --tag "$IMAGE:$version" "${parts[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$version" --format '{{json .Manifest}}' | jq -er .digest)
+          docker logout ghcr.io
+          echo "name=$IMAGE" >>"$GITHUB_OUTPUT"
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - name: Checksums
+        run: cd out && sha256sum -- * >SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: out/SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: false
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          {
+            echo "Container image: \`ghcr.io/jaycubic/ferrum@$DIGEST\`"
+            echo
+            echo "Check that a file was built here before you use it:"
+            echo
+            echo '    gh attestation verify <file> --repo Jaycubic/Ferrum'
+          } >notes.md
+          prerelease=()
+          case $GITHUB_REF_NAME in v0.* | *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft             --title "Ferrum ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes "${prerelease[@]}" out/*

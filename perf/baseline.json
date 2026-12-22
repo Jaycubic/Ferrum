@@ -1,0 +1,6 @@
+{
+  "measured_on": "the development server, 2026-12-21, see docs/performance/stock-benchmark.md. Replace it with the median of a week of nightly runs on GitHub",
+  "units_per_second": 1000,
+  "lowest_share": 0.5,
+  "lowest_against_counter": 0.8
+}

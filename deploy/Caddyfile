@@ -1,0 +1,68 @@
+# TLS, compression and nothing clever. Limits on requests belong to Ferrum, which
+# knows the shop and the account; a limit here would know only the address.
+{
+	email {$ACME_EMAIL}
+	# No remote control of the proxy.
+	admin off
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
+		max_header_size 32KB
+	}
+}
+
+{$FERRUM_HOSTS} {
+	encode zstd gzip {
+		# Never compress private answers: their size could give a secret away.
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type image/svg+xml*
+		}
+	}
+	# Pictures and product lists may be larger than ordinary requests. Ferrum has
+	# a smaller limit for each route.
+	request_body {
+		max_size 20MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-Via
+	}
+	log {
+		output stdout
+		format filter {
+			# A receipt's address has its secret in the query.
+			request>uri query {
+				replace token hidden
+				replace code hidden
+			}
+			request>remote_ip ip_mask 24 48
+			request>client_ip ip_mask 24 48
+			request>headers delete
+			resp_headers delete
+		}
+	}
+	reverse_proxy {$FERRUM_UPSTREAM} {
+		# Caddy replaces what a visitor claims in X-Forwarded-*, because it trusts
+		# no proxy in front of it.
+		health_uri /health/ready
+		health_interval 5s
+		health_timeout 3s
+		# During an upgrade, wait for the new Ferrum instead of answering 502.
+		lb_try_duration 15s
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 30s
+		}
+	}
+	handle_errors {
+		header Cache-Control no-store
+		respond "The shop is not available for a moment. Please try again." {err.status_code}
+	}
+}

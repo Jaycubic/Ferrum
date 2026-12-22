@@ -13,23 +13,178 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.find.outputs.web }}
+      elements: ${{ steps.find.outputs.elements }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+      - id: find
+        run: |
+          for part in web elements; do
+            if [ -f "$part/package.json" ]; then echo "$part=true"; else echo "$part=false"; fi
+          done >>"$GITHUB_OUTPUT"
+
+  repository:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          tool: cargo-deny
+          persist-credentials: false
+          fetch-depth: 0
+      - run: scripts/ci/tool.sh "$RUNNER_TEMP/bin" shellcheck
+      - name: Shell scripts
+        run: git ls-files -z '*.sh' | xargs -0 "$RUNNER_TEMP/bin/shellcheck" -x
+      - name: Modules name only their own tables
+        run: |
+          scripts/check-modules.sh --self-test
+          scripts/check-modules.sh
+      - name: Every file names its licence
+        run: scripts/check-licences.sh
+      - name: Migrations are only added
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          # A new branch has no commit before it.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=HEAD^; fi
+          scripts/check-migrations.sh "$BASE"
+      - name: Colours can be read
+        run: if [ -f design/check-contrast.mjs ]; then node design/check-contrast.mjs; fi
+      - name: The attack suite catches what it should
+        run: |
+          python3 scripts/attack/test_attack.py
+          python3 perf/check_bench.py --self-test
+
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install cargo-deny
+        run: |
+          scripts/ci/tool.sh "$RUNNER_TEMP/bin" cargo-deny
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
       - run: scripts/check.sh
+      - name: No test support in the release program
+        run: scripts/check-release-features.sh
 
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: scripts/test-db.sh cargo test --workspace --locked
+
+  web:
+    needs: plan
+    if: needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+      - run: npm run budget
+
+  elements:
+    needs: plan
+    if: needs.plan.outputs.elements == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: elements
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: elements/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+
+  end-to-end:
+    needs: plan
+    if: needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Build the elements, which one test embeds in another page
+        working-directory: elements
+        run: npm ci --ignore-scripts && npm run build
+      - name: Walk through the shop, with axe on every page
+        env:
+          ELEMENTS_BUILT: 1
+        run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright
+          path: |
+            web/playwright-report
+            web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The one check that branch protection needs to ask for.
+  ci-ok:
+    needs: [plan, repository, check, test, web, elements, end-to-end]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Everything passed, or had nothing to do yet
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          WEB: ${{ needs.plan.outputs.web }}
+          ELEMENTS: ${{ needs.plan.outputs.elements }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e --arg web "$WEB" --arg elements "$ELEMENTS" 'to_entries | all(
+            .value.result == "success" or
+            (.value.result == "skipped" and $web == "false" and (.key == "web" or .key == "end-to-end")) or
+            (.value.result == "skipped" and $elements == "false" and .key == "elements"))' <<<"$NEEDS" >/dev/null

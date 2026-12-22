@@ -8,7 +8,8 @@ use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Request, StatusCode};
 use ferrum_db::Db;
 use ferrum_db::test_support::{self, TestDb};
-use ferrum_http::router;
+use ferrum_http::{AppState, Settings, router};
+use ferrum_vault::Vault;
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
@@ -30,9 +31,14 @@ struct Reply {
     body: Value,
 }
 
+fn state(db: Db) -> AppState {
+    let vault = Vault::from_hex(&"5a".repeat(32)).unwrap();
+    AppState::new(db, vault, Settings::default())
+}
+
 async fn shop() -> Shop {
     let t = test_support::fresh().await;
-    let app = router(t.db.clone());
+    let app = router(state(t.db.clone()));
     let key = new_key(&t, "a", &["stock:read", "stock:write"]).await;
     Shop { t, app, key }
 }
@@ -421,7 +427,7 @@ async fn proxy(url: &str) -> (String, JoinSet<()>) {
 async fn database_down_gives_ready_503_without_details() {
     let t = test_support::fresh().await;
     let (url, tasks) = proxy(&t.app_url).await;
-    let app = router(Db::connect(&url, 2).await.unwrap());
+    let app = router(state(Db::connect(&url, 2).await.unwrap()));
     let ready = || Request::get("/health/ready").body(Body::empty()).unwrap();
     assert_eq!(send(&app, ready()).await.status, StatusCode::OK);
 

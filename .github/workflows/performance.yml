@@ -1,0 +1,84 @@
+name: Performance
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Every night there is time to look longer.
+  FERRUM_LOAD: ${{ github.event_name == 'pull_request' && 'short' || 'long' }}
+
+jobs:
+  stock:
+    name: Reserve stock without overselling
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/build
+      - run: perf/bench.sh results
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stock-benchmark
+          path: results
+          if-no-files-found: ignore
+          retention-days: 90
+
+  load:
+    name: A busy shop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/build
+      - name: Install k6
+        run: |
+          scripts/ci/tool.sh "$RUNNER_TEMP/bin" k6
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - env:
+          FERRUM_KEEP_LOGS: results
+          FERRUM_NO_LIMITS: 1
+          FERRUM_RESULTS: ${{ github.workspace }}/results
+        run: scripts/with-ferrum.sh perf/run.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load
+          path: results
+          if-no-files-found: ignore
+          retention-days: 90
+
+  lighthouse:
+    name: The shop on a phone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/build
+      - run: npm ci --prefix perf/lighthouse --ignore-scripts
+      - env:
+          FERRUM_NO_LIMITS: 1
+        run: scripts/with-ferrum.sh perf/lighthouse/run.sh results
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse
+          path: results
+          if-no-files-found: ignore
+          retention-days: 90

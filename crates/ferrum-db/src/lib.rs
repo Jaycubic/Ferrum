@@ -8,13 +8,15 @@
 
 mod audit;
 mod db;
-mod directory;
+pub mod directory;
 pub mod idempotency;
+mod platform;
 mod tenant_tx;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 
 pub use audit::audit;
 pub use db::{Db, DbError, Owner, WorkerDb};
-pub use directory::{Caller, TenantScope};
+pub use directory::{Caller, KeyInfo, OwnShop, TenantInfo, TenantScope};
+pub use platform::{ConsoleDb, PlatformTx};
 pub use tenant_tx::TenantTx;

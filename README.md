@@ -1,116 +1,114 @@
 # Ferrum
 
-An open-source commerce engine in Rust. Run it as a complete shop, host many shops from one installation, or load its modules into an app you already have.
+Ferrum is a self-hosted e-commerce platform written in Rust. One installation can run a single shop or many separate ones. It has a storefront, a shop admin, a workspace for business buyers and suppliers, and a console for the person who runs the platform, and it can be embedded in another site through an API and web elements.
 
-> **Status: phase 1 of 8.** The foundation works: tenants kept apart, API keys, and stock that cannot be oversold, served over HTTP. **There is no working shop yet:** no products, prices, orders, payments or screens. Do not use it for real orders.
+It is built first for shops in India: GST invoices, delivery by pincode, and prices in rupees. The interface is in English and a shop's day follows Indian time.
 
-## Try it
+**Status: not yet run in production, and no version has been released.** Read [Status](#status) before you decide to use it.
 
-You need Rust, `curl`, and Podman. With Docker, write `docker` for `podman`.
+## What it does today
 
-Start a throwaway database, with random passwords, and build Ferrum:
+| Workspace | Address | For | What is there |
+|---|---|---|---|
+| Store | `/` | Shoppers | Categories and search, cart and checkout, coupons, delivery dates by pincode, order tracking, returns, reviews from buyers whose order arrived |
+| Desk | `/desk` | Shop staff | Products with CSV import, stock by location, price lists and promotions, orders, shipments, returns and refunds, customers, reports, CSV exports, shop settings |
+| Trade | `/trade-desk` | Business buyers and suppliers | Contract prices, order by typing or pasting a list, approvals, credit and statements; suppliers see the orders they must send |
+| Console | `/operator` | Platform operator | Open and close shops, plans and limits, web addresses, health, export of a shop's data |
+
+- **Payment:** Razorpay, cash on delivery, credit account for business buyers, and a test method. The Razorpay code has been tried only against a stand-in in the tests, not with live keys.
+- **Prices that can be checked:** every quote lists the steps to its total and is signed. A "lowest price of the past 30 days" comes from a history that staff cannot edit.
+- **Stock:** buyers cannot be sold the same unit twice, including when many pay at once.
+- **Records:** order and payment events are sealed in a signed chain that `ferrum verify` checks.
+- **Extensions:** a shop can add its own discount, delivery or order rules as a sandboxed WebAssembly module ([how](docs/extensions.md)).
+- **Integration:** an HTTP API described at `/openapi.json`, webhooks, and a [TypeScript client](clients/ts/README.md).
+
+## Quick start
+
+This runs two invented shops on your own machine, from source. It is for trying Ferrum, not for selling. To set up a server, follow [Install](docs/operations/install.md).
+
+You need Linux, Git, Rust (the version in `rust-toolchain.toml` is fetched by `rustup`), Node 24, Podman and `openssl`. With Docker, write `docker` for `podman`.
 
 ```sh
-export FERRUM_ADMIN_PASSWORD=$(openssl rand -hex 16) FERRUM_PASSWORD=$(openssl rand -hex 16)
-podman run -d --rm --name ferrum-try -e POSTGRES_PASSWORD="$FERRUM_ADMIN_PASSWORD" \
+git clone https://github.com/Jaycubic/Ferrum && cd Ferrum
+cargo build --release --locked -p ferrum
+(cd web && npm ci --ignore-scripts && npm run build)
+(cd elements && npm ci --ignore-scripts && npm run build)
+mkdir -p web/dist/elements && cp elements/dist/ferrum-elements.js web/dist/elements/
+```
+
+Start a throwaway database with a random password:
+
+```sh
+export DB_PASSWORD=$(openssl rand -hex 16)
+podman run -d --rm --name ferrum-try -e POSTGRES_PASSWORD="$DB_PASSWORD" \
     -p 127.0.0.1:5433:5432 docker.io/library/postgres:18
 until podman exec ferrum-try pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done
 podman exec -i ferrum-try psql -qU postgres < crates/ferrum-db/roles.sql
 podman exec -i ferrum-try psql -qU postgres <<SQL
-ALTER ROLE ferrum_owner PASSWORD '$FERRUM_PASSWORD';
-ALTER ROLE ferrum_app PASSWORD '$FERRUM_PASSWORD';
-ALTER ROLE ferrum_worker PASSWORD '$FERRUM_PASSWORD';
+ALTER ROLE ferrum_owner PASSWORD '$DB_PASSWORD';
+ALTER ROLE ferrum_app PASSWORD '$DB_PASSWORD';
+ALTER ROLE ferrum_worker PASSWORD '$DB_PASSWORD';
+ALTER ROLE ferrum_console PASSWORD '$DB_PASSWORD';
 CREATE DATABASE ferrum OWNER ferrum_owner;
 SQL
-cargo build --release -p ferrum
 ```
 
-Create the tables, two shops, and a key for each:
+Create the tables and the demo shops, then start the server and the worker:
 
 ```sh
-export FERRUM_OWNER_URL="postgres://ferrum_owner:$FERRUM_PASSWORD@127.0.0.1:5433/ferrum"
-export FERRUM_APP_URL="postgres://ferrum_app:$FERRUM_PASSWORD@127.0.0.1:5433/ferrum"
-export FERRUM_WORKER_URL="postgres://ferrum_worker:$FERRUM_PASSWORD@127.0.0.1:5433/ferrum"
+db() { echo "postgres://ferrum_$1:$DB_PASSWORD@127.0.0.1:5433/ferrum"; }
+export FERRUM_OWNER_URL=$(db owner) FERRUM_APP_URL=$(db app)
+export FERRUM_WORKER_URL=$(db worker) FERRUM_CONSOLE_URL=$(db console)
+export FERRUM_CONSOLE_HOSTS=console.localhost
+export FERRUM_MASTER_KEY=$(openssl rand -hex 32)
 target/release/ferrum migrate
-target/release/ferrum tenant create north
-target/release/ferrum tenant create south
-NORTH=$(target/release/ferrum key create north --allow stock:read,stock:write)
-SOUTH=$(target/release/ferrum key create south --allow stock:read)
+target/release/ferrum demo --yes-this-is-not-production > demo.json
+FERRUM_MAIL=log-dev-only target/release/ferrum worker 2> worker.log &
+target/release/ferrum serve --insecure-cookies --web web/dist
 ```
 
-Start the server, and the worker that returns expired holds:
+Open <http://north.localhost:7400> for the shop, `/desk` and `/trade-desk` on the same address, and <http://console.localhost:7400/operator> for the console. `demo.json` holds the invented accounts and passwords ([format](docs/operations/demo-data.md)). Shoppers and business buyers sign in with a code, which appears in `worker.log`.
 
-```sh
-target/release/ferrum serve 2> ferrum-serve.log &
-target/release/ferrum worker 2> ferrum-worker.log &
-sleep 2
-```
+To stop, press Ctrl+C, then run `kill %1; podman stop ferrum-try` and delete `demo.json` and `worker.log`. The database is deleted with its container.
 
-Receive 5 units, set 2 aside for a buyer, and read the level with each key:
+## Embed it in another site
 
-```sh
-API=http://127.0.0.1:7400/v1/stock
-VARIANT=0197a000-0000-7000-8000-000000000001
-PLACE=0197a000-0000-7000-8000-000000000002
-curl -sw '\n' "$API/receipts" -H "Authorization: Bearer $NORTH" -H 'Idempotency-Key: receipt-0001' \
-    -d "{\"variant_id\":\"$VARIANT\",\"location_id\":\"$PLACE\",\"quantity\":5}"
-curl -sw '\n' "$API/holds" -H "Authorization: Bearer $NORTH" -H 'Idempotency-Key: hold-0001' \
-    -d "{\"lines\":[{\"variant_id\":\"$VARIANT\",\"location_id\":\"$PLACE\",\"quantity\":2}]}"
-curl -sw '\n' "$API/levels/$VARIANT/$PLACE" -H "Authorization: Bearer $NORTH"
-curl -sw '\n' "$API/levels/$VARIANT/$PLACE" -H "Authorization: Bearer $SOUTH"
-```
-
-The first shop has 3 available and 2 held. The second sees only zeros, because the stock is not its own. Repeat a `POST` with the same `Idempotency-Key`: the answer is the same and nothing happens twice.
-
-The API describes itself at <http://127.0.0.1:7400/openapi.json>. When you are done, stop both programs and the database, which is then deleted:
-
-```sh
-kill %1 %2
-podman stop ferrum-try
-```
-
-Ferrum has no TLS and no rate limits yet. Keep it on your own machine or behind a proxy that has both.
-
-## The idea
-
-People abandon carts and phone suppliers because they doubt the price, the total or the stock. In Ferrum, each of those promises carries a proof:
-
-- **Price:** a signed quote listing every step behind the figure.
-- **Discount:** compared with the lowest price of the past 30 days, from a history staff cannot edit.
-- **Stock and delivery:** a live count and a dated estimate, or no claim at all.
-- **Records:** orders and payments sealed in sequence, checkable without Ferrum.
-
-## Workspaces
-
-| Name | For |
+| Way | What the other site does |
 |---|---|
-| **Store** | Shoppers |
-| **Desk** | Shop staff |
-| **Trade** | Wholesale buyers and suppliers |
-| **Console** | The platform operator |
+| API | Its server calls `/v1` with an API key, which never reaches a browser |
+| Elements | Its pages use `<ferrum-product>`, `<ferrum-price>` and `<ferrum-cart>` with a short-lived token ([elements](elements/README.md)) |
+| Panels | It shows Desk or Trade in a frame, and can sign its own users in |
 
-## Design at a glance
+Only origins that the shop lists are accepted. See [Embedding](docs/embedding.md).
 
-- One Rust process with strict internal modules, and PostgreSQL. Few parts to run.
-- Tenants separated four times: by credential, by type, by row security and by key.
-- Four ways to embed: API, SDK, web elements and secure panels.
-- Themes change the brand, never the honesty of a price.
-- Built for Indian GST, consumer and privacy law first. Rates and rules are data, so other countries can follow.
+## Security
 
-## Read
+- A tenant is taken from the key, session or host name, and the database's row security keeps tenants apart even if the code makes a mistake.
+- Personal data and secrets are encrypted with keys for each tenant, derived from a master key kept outside the database.
+- The server computes prices, and only the payment gateway can say that an online payment happened.
+- The tests include a suite of attacks against a running server.
 
-| Document | Contents |
-|---|---|
-| [Research](docs/research/2026-12-21-landscape.md) | Other platforms, papers, laws, with sources |
-| [Architecture](docs/specs/2026-12-21-ferrum-architecture.md) | Modules, tenancy, stock, price, payment, embedding |
-| [Threat model](docs/security/threat-model.md) | Twenty threats and how each will be tested |
-| [User research](docs/design/user-research.md) | Roles, evidence, interview plan |
-| [Design system](docs/design/design-system.md) | Identity, tokens, components |
-| [Roadmap](docs/plans/2026-12-21-roadmap.md) | Eight phases |
-| [Phase 1 plan](docs/plans/2026-12-21-phase-1-foundation.md) | Foundation and stock |
+None of this has been checked by anyone independent. The [threat model](docs/security/threat-model.md) lists the threats, the tests and the known limits, and [SECURITY.md](SECURITY.md) says how to report a vulnerability in private.
 
-To see the interface preview, clone the repository and open `design/preview/index.html` in a browser.
+## Status
+
+Ferrum has not been run in production. There is no released version and no published image yet. Before real orders, whoever operates it has to arrange at least:
+
+- live payment keys and a contract with the payment provider,
+- a review of tax (GST) and legal duties,
+- an independent penetration test.
+
+The full list is in [Before the first real order](docs/operations/go-live.md). Also see [backup and restore](docs/operations/backup-and-restore.md), [upgrade](docs/operations/upgrade.md), [monitoring](docs/operations/monitoring.md), [incidents](docs/operations/incident-response.md) and the [operator's console](docs/operations/console.md).
+
+## Contribute
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [architecture](docs/architecture.md). Open tasks:
+
+- [good first issue](https://github.com/Jaycubic/Ferrum/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22): small and contained
+- [help wanted](https://github.com/Jaycubic/Ferrum/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22): larger
+
+There is no agreement to sign. You keep the copyright in your work, and it is published under the licence of the part you change.
 
 ## Licence
 
-The engine is [AGPL-3.0](LICENSE). Client libraries, embeddable elements and design files are [Apache-2.0](LICENSES/Apache-2.0.txt). A commercial licence is planned for those who cannot use the AGPL. [Details](LICENSING.md).
+The engine and its web pages are [AGPL-3.0-only](LICENSE). The client library, the web elements, the design files and the examples are [Apache-2.0](LICENSES/Apache-2.0.txt). See [LICENSING.md](LICENSING.md).

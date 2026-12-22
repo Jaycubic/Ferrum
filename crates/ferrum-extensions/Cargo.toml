@@ -1,0 +1,31 @@
+[package]
+name = "ferrum-extensions"
+description = "Rules that a tenant adds, run as WebAssembly in a sandbox."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ferrum-db.workspace = true
+ferrum-kernel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+wasmi.workspace = true
+
+[dev-dependencies]
+ferrum-db = { workspace = true, features = ["test-support"] }
+wat.workspace = true
+
+[lints]
+workspace = true

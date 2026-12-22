@@ -2,24 +2,50 @@
 
 use std::time::Duration;
 
-use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::{BytesRejection, PathRejection};
-use axum::extract::{Path, State};
+use axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use ferrum_db::idempotency::{self, Begin, IdempotencyKey, Stored};
-use ferrum_db::{Db, TenantTx};
+use axum::response::Response;
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use ferrum_db::Db;
 use ferrum_kernel::{HoldId, LocationId, Qty, VariantId};
-use ferrum_stock::{Level, Line};
-use serde::de::DeserializeOwned;
+use ferrum_stock::{LOW, Level, Line, Location};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use utoipa::ToSchema;
+use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::auth::{Auth, STOCK_READ, STOCK_WRITE};
+use crate::body::{Page, idempotency_key, ids, limit, once, parse, query, read};
+use crate::catalog::{changed, matching_products, with_path};
 use crate::problem::Problem;
+use crate::state::AppState;
+
+#[derive(OpenApi)]
+#[openapi(paths(
+    receive,
+    hold,
+    release,
+    level,
+    list,
+    places,
+    create_place,
+    update_place
+))]
+pub struct Api;
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/v1/stock/receipts", post(receive))
+        .route("/v1/stock/holds", post(hold))
+        .route("/v1/stock/holds/{hold_id}", delete(release))
+        .route("/v1/stock/levels/{variant_id}/{location_id}", get(level))
+        .route("/v1/stock", get(list))
+        .route("/v1/locations", get(places).post(create_place))
+        .route("/v1/locations/{id}", put(update_place))
+}
 
 const HOLD_TIME: Duration = Duration::from_secs(600);
 
@@ -87,66 +113,6 @@ impl TryFrom<&StockLine> for Line {
             qty,
         })
     }
-}
-
-fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Problem> {
-    serde_json::from_slice(body).map_err(|error| {
-        if error.is_data() {
-            Problem::invalid_body(error)
-        } else {
-            Problem::invalid_json(&error)
-        }
-    })
-}
-
-fn read(body: Result<Bytes, BytesRejection>) -> Result<Bytes, Problem> {
-    body.map_err(|rejection| {
-        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            Problem::body_too_large()
-        } else {
-            Problem::unreadable_body()
-        }
-    })
-}
-
-/// A path with something other than ids in it names nothing.
-fn ids<T>(path: Result<Path<T>, PathRejection>) -> Result<T, Problem> {
-    path.map(|Path(ids)| ids).map_err(|_| Problem::not_found())
-}
-
-fn idempotency_key(headers: &HeaderMap) -> Result<IdempotencyKey, Problem> {
-    headers
-        .get("idempotency-key")
-        .and_then(|value| value.to_str().ok())
-        .and_then(IdempotencyKey::parse)
-        .ok_or_else(Problem::idempotency_key_required)
-}
-
-/// Does `work` once for each key. A repeat gets the first answer again. If the
-/// work fails, nothing is recorded and the key can be used again.
-async fn once<T: Serialize>(
-    mut tx: TenantTx,
-    op: &'static str,
-    key: &IdempotencyKey,
-    request: &[u8],
-    work: impl AsyncFnOnce(&mut TenantTx) -> Result<T, Problem>,
-) -> Result<Response, Problem> {
-    let stored = match idempotency::begin(&mut tx, op, key, request).await? {
-        Begin::Replay(stored) => stored,
-        Begin::Mismatch => return Err(Problem::idempotency_mismatch()),
-        Begin::Fresh => {
-            let done = work(&mut tx).await?;
-            let stored = Stored {
-                status: StatusCode::CREATED.as_u16(),
-                body: serde_json::to_value(done).map_err(|error| Problem::internal(&error))?,
-            };
-            idempotency::finish(&mut tx, op, key, &stored).await?;
-            tx.commit().await?;
-            stored
-        }
-    };
-    let status = StatusCode::from_u16(stored.status).map_err(|error| Problem::internal(&error))?;
-    Ok((status, Json(stored.body)).into_response())
 }
 
 /// Records stock that arrived.
@@ -258,4 +224,227 @@ pub async fn level(
     let mut tx = db.tenant_tx(scope, "stock.level").await?;
     let level = ferrum_stock::level(&mut tx, variant, location).await?;
     Ok(Json(StockLevel::new(variant, location, level)))
+}
+
+/// A place that holds stock.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct StockLocation {
+    id: Uuid,
+    name: String,
+    /// Six digits.
+    pincode: String,
+    /// The two digits that begin a GSTIN there: 27 is Maharashtra.
+    state_code: String,
+    /// Stock in a place that is not active is not offered to shoppers.
+    active: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LocationInput {
+    name: String,
+    pincode: String,
+    state_code: String,
+    active: bool,
+}
+
+impl LocationInput {
+    fn at(self, id: Uuid) -> Location {
+        Location {
+            id: LocationId(id),
+            name: self.name,
+            pincode: self.pincode,
+            state_code: self.state_code,
+            active: self.active,
+        }
+    }
+}
+
+impl From<Location> for StockLocation {
+    fn from(l: Location) -> Self {
+        Self {
+            id: l.id.0,
+            name: l.name,
+            pincode: l.pincode,
+            state_code: l.state_code,
+            active: l.active,
+        }
+    }
+}
+
+/// The places that hold stock, by name.
+#[utoipa::path(get, path = "/v1/locations", tag = "stock",
+    responses(
+        (status = 200, description = "All places", body = Vec<StockLocation>),
+        (status = "4XX", description = "Refused", body = Problem, content_type = "application/problem+json"),
+        (status = "5XX", description = "Failed", body = Problem, content_type = "application/problem+json"),
+    ),
+    security(("key" = ["stock:read"])))]
+pub async fn places(State(db): State<Db>, auth: Auth) -> Result<Json<Vec<StockLocation>>, Problem> {
+    let scope = auth.require(STOCK_READ)?;
+    let mut tx = db.tenant_tx(scope, "stock.places").await?;
+    let places = ferrum_stock::locations(&mut tx).await?;
+    Ok(Json(places.into_iter().map(Into::into).collect()))
+}
+
+#[utoipa::path(post, path = "/v1/locations", tag = "stock",
+    request_body = LocationInput,
+    params(("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
+    responses(
+        (status = 201, description = "The new place", body = StockLocation),
+        (status = "4XX", description = "Refused", body = Problem, content_type = "application/problem+json"),
+        (status = "5XX", description = "Failed", body = Problem, content_type = "application/problem+json"),
+    ),
+    security(("key" = ["stock:write"])))]
+pub async fn create_place(
+    State(db): State<Db>,
+    auth: Auth,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Response, Problem> {
+    const OP: &str = "stock.create_place";
+    let scope = auth.require(STOCK_WRITE)?;
+    let key = idempotency_key(&headers)?;
+    let body = read(body)?;
+    let place = parse::<LocationInput>(&body)?.at(Uuid::now_v7());
+    let tx = db.tenant_tx(scope, OP).await?;
+    once(tx, OP, &key, &body, async move |tx| {
+        ferrum_stock::create_location(tx, &place).await?;
+        Ok(StockLocation::from(place))
+    })
+    .await
+}
+
+#[utoipa::path(put, path = "/v1/locations/{id}", tag = "stock",
+    request_body = LocationInput,
+    params(("id" = Uuid, Path),
+        ("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
+    responses(
+        (status = 200, description = "The changed place", body = StockLocation),
+        (status = "4XX", description = "Refused", body = Problem, content_type = "application/problem+json"),
+        (status = "5XX", description = "Failed", body = Problem, content_type = "application/problem+json"),
+    ),
+    security(("key" = ["stock:write"])))]
+pub async fn update_place(
+    State(db): State<Db>,
+    auth: Auth,
+    path: Result<Path<Uuid>, PathRejection>,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Response, Problem> {
+    const OP: &str = "stock.update_place";
+    let scope = auth.require(STOCK_WRITE)?;
+    let id = ids(path)?;
+    let key = idempotency_key(&headers)?;
+    let body = read(body)?;
+    let place = parse::<LocationInput>(&body)?.at(id);
+    let tx = db.tenant_tx(scope, OP).await?;
+    let request = with_path(&id, &body);
+    changed(
+        once(tx, OP, &key, &request, async move |tx| {
+            ferrum_stock::update_location(tx, &place).await?;
+            Ok(StockLocation::from(place))
+        })
+        .await,
+    )
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StockFilter {
+    q: Option<String>,
+    low: Option<String>,
+    limit: Option<u32>,
+    after: Option<String>,
+}
+
+/// One product in one place.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct StockRow {
+    variant_id: Uuid,
+    sku: String,
+    title: String,
+    location_id: Uuid,
+    location: String,
+    available: i64,
+    held: i64,
+    sold: i64,
+}
+
+/// Stock of all products that were ever received, or of those that match `q`.
+#[utoipa::path(get, path = "/v1/stock", tag = "stock",
+    params(
+        ("q" = Option<String>, Query, description = "Words, a SKU or part of one"),
+        ("low" = Option<String>, Query, description = "`true` for 5 or fewer available, or a number of your own"),
+        ("limit" = Option<u32>, Query, description = "1 to 100, normally 50"),
+        ("after" = Option<String>, Query, description = "`next` of the page before"),
+    ),
+    responses(
+        (status = 200, description = "One page", body = Page<StockRow>),
+        (status = "4XX", description = "Refused", body = Problem, content_type = "application/problem+json"),
+        (status = "5XX", description = "Failed", body = Problem, content_type = "application/problem+json"),
+    ),
+    security(("key" = ["stock:read"])))]
+pub async fn list(
+    State(db): State<Db>,
+    auth: Auth,
+    filter: Result<Query<StockFilter>, QueryRejection>,
+) -> Result<Json<Page<StockRow>>, Problem> {
+    let scope = auth.require(STOCK_READ)?;
+    let filter = query(filter)?;
+    let limit = limit(filter.limit)?;
+    let bad = |what: &str| Problem::refused("invalid_query", format!("`{what}` does not fit."));
+    let low = match filter.low.as_deref() {
+        None | Some("" | "false") => None,
+        Some("true") => Some(LOW),
+        Some(number) => Some(number.parse().map_err(|_| bad("low"))?),
+    };
+    let after = filter.after.as_deref().map(|cursor| {
+        let (variant, location) = cursor.split_once('_')?;
+        let id = |text| Uuid::parse_str(text).ok();
+        Some((VariantId(id(variant)?), LocationId(id(location)?)))
+    });
+    let after = after
+        .map(|cursor| cursor.ok_or_else(|| bad("after")))
+        .transpose()?;
+
+    let mut tx = db.tenant_tx(scope, "stock.list").await?;
+    let wanted = match matching_products(&mut tx, filter.q.as_deref()).await? {
+        None => None,
+        Some(products) => {
+            let variants = ferrum_catalog::variants_of(&mut tx, &products).await?;
+            Some(variants.into_iter().map(|v| v.id).collect::<Vec<_>>())
+        }
+    };
+    let mut places = ferrum_stock::page(&mut tx, wanted.as_deref(), low, after, limit + 1).await?;
+    let more = i64::try_from(places.len()).is_ok_and(|found| found > limit);
+    if more {
+        places.pop();
+    }
+    let ids: Vec<VariantId> = places.iter().map(|p| p.variant).collect();
+    let names = ferrum_catalog::variants(&mut tx, &ids).await?;
+    let next = places
+        .last()
+        .filter(|_| more)
+        .map(|last| format!("{}_{}", last.variant, last.location));
+    let items = places
+        .into_iter()
+        .map(|place| {
+            let known = names.iter().find(|v| v.id == place.variant);
+            StockRow {
+                variant_id: place.variant.0,
+                // Stock can be received by an application that keeps its own catalogue.
+                sku: known.map(|v| v.sku.clone()).unwrap_or_default(),
+                title: known.map_or_else(|| "Not in the catalogue".into(), |v| v.full_title()),
+                location_id: place.location.0,
+                location: place
+                    .location_name
+                    .unwrap_or_else(|| "Unnamed place".into()),
+                available: place.level.available,
+                held: place.level.held,
+                sold: place.level.sold,
+            }
+        })
+        .collect();
+    Ok(Json(Page { items, next }))
 }

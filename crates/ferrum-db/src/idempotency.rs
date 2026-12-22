@@ -20,6 +20,11 @@ impl IdempotencyKey {
         let valid = (8..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_graphic());
         valid.then(|| Self(s.to_owned()))
     }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// An answer given earlier.

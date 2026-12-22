@@ -1,0 +1,17 @@
+# Only what a build reads. Everything else would also be a way for a secret to end
+# up in a layer.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates
+!web
+!clients
+!elements
+!design
+**/node_modules
+**/dist
+**/target
+**/.env*
+**/*.pem
+**/*.key

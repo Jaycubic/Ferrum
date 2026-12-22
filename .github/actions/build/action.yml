@@ -1,0 +1,22 @@
+name: Build Ferrum
+description: Builds the release program, and the web interface if there is one.
+runs:
+  using: composite
+  steps:
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: release
+        # Only main fills the cache, so a pull request cannot plant anything in it.
+        save-if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    - run: cargo build --release --locked -p ferrum -p ferrum-bench
+      shell: bash
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - run: |
+        if [ -f web/package.json ]; then
+          npm ci --prefix web --ignore-scripts
+          npm run --prefix web build
+        fi
+      shell: bash

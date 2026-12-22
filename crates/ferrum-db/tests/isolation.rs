@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use ferrum_db::test_support::{self, TestDb};
-use ferrum_db::{Db, DbError, TenantScope, WorkerDb, audit};
+use ferrum_db::{Db, DbError, TenantScope, WorkerDb, audit, directory};
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection};
 
@@ -220,6 +220,174 @@ async fn audit_catches_a_bad_table() {
     );
 }
 
+/// Runs `sql` as the owner and returns what the audit then finds.
+async fn findings_after(sql: &str) -> Vec<String> {
+    let t = test_support::fresh().await;
+    let mut owner = PgConnection::connect(&t.owner_url).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_owned()))
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    // A new connection, because `sql` may have changed settings of this one.
+    let mut owner = PgConnection::connect(&t.owner_url).await.unwrap();
+    audit(&mut owner).await.unwrap()
+}
+
+const SAFE_TABLE: &str = "CREATE TABLE platform.x (tenant_id uuid PRIMARY KEY);
+     ALTER TABLE platform.x ENABLE ROW LEVEL SECURITY;
+     ALTER TABLE platform.x FORCE ROW LEVEL SECURITY;
+     CREATE POLICY tenant ON platform.x
+         USING (tenant_id = (SELECT NULLIF(current_setting('ferrum.tenant_id', true), '')::uuid));";
+
+#[tokio::test]
+async fn audit_reads_what_a_policy_says() {
+    for (sql, finding) in [
+        ("", None),
+        (
+            "CREATE POLICY open ON platform.x FOR SELECT USING (true);",
+            Some("platform.x: policy open does not read by the tenant rule"),
+        ),
+        (
+            "CREATE POLICY open ON platform.x USING (tenant_id IS NOT NULL);",
+            Some("platform.x: policy open does not read by the tenant rule"),
+        ),
+        (
+            "CREATE POLICY add ON platform.x FOR INSERT WITH CHECK (true);",
+            Some("platform.x: policy add does not write by the tenant rule"),
+        ),
+        (
+            "ALTER POLICY tenant ON platform.x WITH CHECK (true);",
+            Some("platform.x: policy tenant does not write by the tenant rule"),
+        ),
+        (
+            "ALTER POLICY tenant ON platform.x TO ferrum_app;",
+            Some("platform.x: no policy covers all commands and roles"),
+        ),
+        // A restrictive policy only takes rows away.
+        (
+            "CREATE POLICY less ON platform.x AS RESTRICTIVE FOR DELETE USING (false);",
+            None,
+        ),
+        // A function that only looks like the built-in one.
+        (
+            "CREATE FUNCTION platform.current_setting(text, boolean) RETURNS text
+                 LANGUAGE sql AS $$ SELECT '' $$;
+             SET search_path = platform, pg_catalog;
+             ALTER POLICY tenant ON platform.x USING
+                 (tenant_id = (SELECT NULLIF(current_setting('ferrum.tenant_id', true), '')::uuid));",
+            Some("platform.x: policy tenant does not read by the tenant rule"),
+        ),
+    ] {
+        let expected: Vec<String> = finding.map(str::to_owned).into_iter().collect();
+        let found = findings_after(&format!("{SAFE_TABLE}{sql}")).await;
+        assert_eq!(found, expected, "{sql}");
+    }
+}
+
+#[tokio::test]
+async fn audit_reports_a_table_that_names_no_tenant() {
+    assert_eq!(
+        findings_after("CREATE TABLE platform.loose (id uuid PRIMARY KEY)").await,
+        ["platform.loose: a table without tenant_id"]
+    );
+}
+
+#[tokio::test]
+async fn audit_reports_views_and_functions_with_their_owners_rights() {
+    let found = findings_after(
+        "CREATE VIEW platform.v AS SELECT * FROM platform.setting;
+         CREATE VIEW platform.safe WITH (security_invoker = true)
+             AS SELECT * FROM platform.setting;
+         CREATE MATERIALIZED VIEW platform.m AS SELECT * FROM platform.setting;
+         CREATE FUNCTION platform.f(uuid) RETURNS bigint LANGUAGE sql SECURITY DEFINER
+             AS 'SELECT count(*) FROM platform.setting';",
+    )
+    .await;
+    assert_eq!(
+        found,
+        [
+            "platform.f(uuid): a function that uses its owner's rights and is not on the list",
+            "platform.f(uuid): uses its owner's rights and everybody may call it",
+            "platform.f(uuid): uses its owner's rights without a fixed search_path",
+            "platform.m: a materialized view or foreign table cannot have row security",
+            "platform.v: a view that uses its owner's rights",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn audit_reports_a_role_that_can_reach_the_directory() {
+    let found = findings_after(
+        "GRANT SELECT (id) ON directory.tenant TO ferrum_app;
+         GRANT DELETE ON directory.api_key TO ferrum_worker;",
+    )
+    .await;
+    assert_eq!(
+        found,
+        [
+            "directory.api_key: role ferrum_worker can reach it",
+            "directory.tenant: role ferrum_app can reach it",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_key_is_useless_at_another_shops_address() {
+    let t = test_support::fresh().await;
+    let (a, b) = (t.tenant("a").await, t.tenant("b").await);
+    t.owner.add_domain(a.tenant(), "a.test").await.unwrap();
+    t.owner.add_domain(b.tenant(), "b.test").await.unwrap();
+    let key = t.owner.create_key(a.tenant(), &[]).await.unwrap();
+    for (host, works) in [("a.test", true), ("api.test", true), ("b.test", false)] {
+        let caller = t.db.resolve_key_at(&key, host).await.unwrap();
+        assert_eq!(caller.is_some(), works, "{host}");
+    }
+}
+
+#[tokio::test]
+async fn a_shop_manages_its_own_keys_only() {
+    let t = test_support::fresh().await;
+    let (a, b) = (t.tenant("a").await, t.tenant("b").await);
+    let mut tx = t.db.tenant_tx(&a, "test").await.unwrap();
+    let allow = ["stock:read".to_owned()];
+    let (id, key) = directory::add_key(&mut tx, "Till", &allow).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        t.db.resolve_key(&key).await.unwrap().unwrap().permissions,
+        allow
+    );
+
+    let mut tx = t.db.tenant_tx(&b, "test").await.unwrap();
+    assert!(directory::keys(&mut tx).await.unwrap().is_empty());
+    assert!(!directory::revoke_key(&mut tx, id).await.unwrap());
+    tx.commit().await.unwrap();
+
+    let mut tx = t.db.tenant_tx(&a, "test").await.unwrap();
+    let listed = directory::keys(&mut tx).await.unwrap();
+    assert_eq!((listed.len(), listed[0].label.as_str()), (1, "Till"));
+    assert!(key.ends_with(&listed[0].last_four));
+    assert!(directory::revoke_key(&mut tx, id).await.unwrap());
+    assert!(!directory::revoke_key(&mut tx, id).await.unwrap());
+    tx.commit().await.unwrap();
+    assert!(t.db.resolve_key(&key).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn ready_needs_every_migration_and_no_free_connection() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+    let one = Db::connect(&t.app_url, 1).await.unwrap();
+    let busy = one.tenant_tx(&a, "test").await.unwrap();
+    one.ready().await.unwrap();
+    drop(busy);
+
+    sqlx::query("DELETE FROM public._sqlx_migrations WHERE version = 4")
+        .execute(t.owner.pool())
+        .await
+        .unwrap();
+    assert!(matches!(one.ready().await, Err(DbError::NotMigrated(4))));
+}
+
 #[test]
 fn scope_cannot_be_forged() {
     trybuild::TestCases::new().compile_fail("tests/ui/forge_scope.rs");
@@ -231,6 +399,18 @@ async fn a_deadlock_is_busy_not_a_failure() {
     let a = t.tenant("a").await;
     let mut one = t.db.tenant_tx(&a, "test").await.unwrap();
     let mut two = t.db.tenant_tx(&a, "test").await.unwrap();
+    // A machine that stalls must not end either of them for another reason. The
+    // deadlock is found after a second.
+    for tx in [&mut one, &mut two] {
+        sqlx::query(
+            "SELECT set_config('idle_in_transaction_session_timeout', '0', true),
+                    set_config('lock_timeout', '0', true),
+                    set_config('statement_timeout', '0', true)",
+        )
+        .execute(tx.conn())
+        .await
+        .unwrap();
+    }
     let lock = "SELECT pg_advisory_xact_lock($1)";
     sqlx::query(lock)
         .bind(1i64)
@@ -259,6 +439,20 @@ async fn a_deadlock_is_busy_not_a_failure() {
     assert_eq!(t.deadlocks().await, 1);
 }
 
+#[tokio::test]
+async fn a_pause_inside_a_transaction_is_busy() {
+    let t = test_support::fresh().await;
+    let a = t.tenant("a").await;
+    let mut tx = t.db.tenant_tx(&a, "test").await.unwrap();
+    sqlx::query("SELECT set_config('idle_in_transaction_session_timeout', '50ms', true)")
+        .execute(tx.conn())
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(1_000)).await;
+    let ended = sqlx::query("SELECT 1").execute(tx.conn()).await;
+    assert!(matches!(DbError::from(ended.unwrap_err()), DbError::Busy));
+}
+
 #[test]
 fn no_free_connection_is_busy() {
     let error = DbError::from(sqlx::Error::PoolTimedOut);
@@ -279,4 +473,25 @@ async fn a_statement_that_takes_too_long_is_busy() {
         .await
         .unwrap_err();
     assert!(matches!(DbError::from(error), DbError::Busy));
+}
+
+#[tokio::test]
+async fn a_host_leads_to_its_own_shop_only() {
+    let t = test_support::fresh().await;
+    let (a, b) = (t.tenant("a").await, t.tenant("b").await);
+    t.owner.add_domain(a.tenant(), "a.test").await.unwrap();
+    t.owner.add_domain(b.tenant(), "b.test").await.unwrap();
+
+    let found = t.db.resolve_domain("a.test").await.unwrap().unwrap();
+    assert_eq!(found.tenant(), a.tenant());
+    assert!(t.db.resolve_domain("c.test").await.unwrap().is_none());
+    assert!(t.owner.add_domain(b.tenant(), "a.test").await.is_err());
+    assert!(t.owner.add_domain(b.tenant(), "B.test").await.is_err());
+
+    sqlx::query("UPDATE directory.tenant SET state = 'suspended' WHERE id = $1")
+        .bind(a.tenant().0)
+        .execute(t.owner.pool())
+        .await
+        .unwrap();
+    assert!(t.db.resolve_domain("a.test").await.unwrap().is_none());
 }

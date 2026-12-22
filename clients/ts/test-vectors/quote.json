@@ -1,0 +1,142 @@
+{
+  "about": "A signed quote. `message` is the canonical JSON of `quote` without `signature`; the rules are at the top of crates/ferrum-pricing/src/sign.rs. `public_key` and `signature` are base64url without padding.",
+  "message": "{\"coupon\":\"WELCOME10\",\"created_at\":\"2026-12-23T04:26:40Z\",\"discount\":{\"amount\":10725,\"currency\":\"INR\"},\"expires_at\":\"2026-12-23T04:41:40Z\",\"id\":\"00000000-0000-0000-0000-000000000001\",\"lines\":[{\"lowest_30_days\":{\"amount\":52000,\"currency\":\"INR\"},\"quantity\":2,\"sku\":\"SKU-1\",\"tax\":{\"amount\":13029,\"currency\":\"INR\"},\"tax_rate_bp\":1800,\"title\":\"Cotton \\\"Everyday\\\" shirt, M / नीला\",\"total\":{\"amount\":85410,\"currency\":\"INR\"},\"unit\":{\"amount\":47450,\"currency\":\"INR\"},\"variant_id\":\"00000000-0000-0000-0000-000000000001\"},{\"lowest_30_days\":null,\"quantity\":1,\"sku\":\"SKU-2\",\"tax\":{\"amount\":1695,\"currency\":\"INR\"},\"tax_rate_bp\":1800,\"title\":\"Product 2\",\"total\":{\"amount\":11110,\"currency\":\"INR\"},\"unit\":{\"amount\":12345,\"currency\":\"INR\"},\"variant_id\":\"00000000-0000-0000-0000-000000000002\"}],\"promotion_ids\":[\"00000000-0000-0000-0000-000000000007\"],\"shipping\":{\"amount\":4900,\"currency\":\"INR\"},\"shipping_tax\":{\"amount\":747,\"currency\":\"INR\"},\"shipping_tax_rate_bp\":1800,\"steps\":[{\"amount\":{\"amount\":99800,\"currency\":\"INR\"},\"kind\":\"base\",\"label\":\"Cotton \\\"Everyday\\\" shirt, M / नीला\",\"variant_id\":\"00000000-0000-0000-0000-000000000001\"},{\"amount\":{\"amount\":-4900,\"currency\":\"INR\"},\"kind\":\"tier\",\"label\":\"Price for 2 units\",\"variant_id\":\"00000000-0000-0000-0000-000000000001\"},{\"amount\":{\"amount\":12345,\"currency\":\"INR\"},\"kind\":\"base\",\"label\":\"Product 2\",\"variant_id\":\"00000000-0000-0000-0000-000000000002\"},{\"amount\":{\"amount\":-10725,\"currency\":\"INR\"},\"kind\":\"coupon\",\"label\":\"Discount 7 (WELCOME10)\",\"variant_id\":null},{\"amount\":{\"amount\":4900,\"currency\":\"INR\"},\"kind\":\"shipping\",\"label\":\"Delivery\",\"variant_id\":null},{\"amount\":{\"amount\":0,\"currency\":\"INR\"},\"kind\":\"tax\",\"label\":\"Taxes are included in the prices\",\"variant_id\":null}],\"subtotal\":{\"amount\":107245,\"currency\":\"INR\"},\"tax\":{\"amount\":15471,\"currency\":\"INR\"},\"tax_inclusive\":true,\"total\":{\"amount\":101420,\"currency\":\"INR\"}}",
+  "public_key": "u4A_-_X6KD49b63JIyt-EqMjmhkNODXmSTy1D9A-NAw",
+  "quote": {
+    "coupon": "WELCOME10",
+    "created_at": "2026-12-23T04:26:40Z",
+    "discount": {
+      "amount": 10725,
+      "currency": "INR"
+    },
+    "expires_at": "2026-12-23T04:41:40Z",
+    "id": "00000000-0000-0000-0000-000000000001",
+    "lines": [
+      {
+        "lowest_30_days": {
+          "amount": 52000,
+          "currency": "INR"
+        },
+        "quantity": 2,
+        "sku": "SKU-1",
+        "tax": {
+          "amount": 13029,
+          "currency": "INR"
+        },
+        "tax_rate_bp": 1800,
+        "title": "Cotton \"Everyday\" shirt, M / नीला",
+        "total": {
+          "amount": 85410,
+          "currency": "INR"
+        },
+        "unit": {
+          "amount": 47450,
+          "currency": "INR"
+        },
+        "variant_id": "00000000-0000-0000-0000-000000000001"
+      },
+      {
+        "lowest_30_days": null,
+        "quantity": 1,
+        "sku": "SKU-2",
+        "tax": {
+          "amount": 1695,
+          "currency": "INR"
+        },
+        "tax_rate_bp": 1800,
+        "title": "Product 2",
+        "total": {
+          "amount": 11110,
+          "currency": "INR"
+        },
+        "unit": {
+          "amount": 12345,
+          "currency": "INR"
+        },
+        "variant_id": "00000000-0000-0000-0000-000000000002"
+      }
+    ],
+    "promotion_ids": [
+      "00000000-0000-0000-0000-000000000007"
+    ],
+    "shipping": {
+      "amount": 4900,
+      "currency": "INR"
+    },
+    "shipping_tax": {
+      "amount": 747,
+      "currency": "INR"
+    },
+    "shipping_tax_rate_bp": 1800,
+    "signature": "obEF0--s_w_kka2-TPeFADmai31bZeXDat_SZWVOy6SwE5BDYh0seU-4ep340QMIHzlJuYbKNJwSIHBpTdJLDQ",
+    "steps": [
+      {
+        "amount": {
+          "amount": 99800,
+          "currency": "INR"
+        },
+        "kind": "base",
+        "label": "Cotton \"Everyday\" shirt, M / नीला",
+        "variant_id": "00000000-0000-0000-0000-000000000001"
+      },
+      {
+        "amount": {
+          "amount": -4900,
+          "currency": "INR"
+        },
+        "kind": "tier",
+        "label": "Price for 2 units",
+        "variant_id": "00000000-0000-0000-0000-000000000001"
+      },
+      {
+        "amount": {
+          "amount": 12345,
+          "currency": "INR"
+        },
+        "kind": "base",
+        "label": "Product 2",
+        "variant_id": "00000000-0000-0000-0000-000000000002"
+      },
+      {
+        "amount": {
+          "amount": -10725,
+          "currency": "INR"
+        },
+        "kind": "coupon",
+        "label": "Discount 7 (WELCOME10)",
+        "variant_id": null
+      },
+      {
+        "amount": {
+          "amount": 4900,
+          "currency": "INR"
+        },
+        "kind": "shipping",
+        "label": "Delivery",
+        "variant_id": null
+      },
+      {
+        "amount": {
+          "amount": 0,
+          "currency": "INR"
+        },
+        "kind": "tax",
+        "label": "Taxes are included in the prices",
+        "variant_id": null
+      }
+    ],
+    "subtotal": {
+      "amount": 107245,
+      "currency": "INR"
+    },
+    "tax": {
+      "amount": 15471,
+      "currency": "INR"
+    },
+    "tax_inclusive": true,
+    "total": {
+      "amount": 101420,
+      "currency": "INR"
+    }
+  }
+}

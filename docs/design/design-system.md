@@ -16,8 +16,8 @@ A tenant should look like itself. A person who has used one Ferrum shop should s
 
 ## Identity
 
-- **Colour.** Names come from iron pigments: Prussian blue accent, iron-gall ink text, red oxide for danger, yellow ochre for notice. Neutrals lean cool. Tenants replace only the accent.
-- **Type.** [Anek](https://github.com/EkType/Anek), by the Indian foundry Ek Type, under the Open Font License. One family covers Latin, Devanagari and eight more Indian scripts, so regional languages are not a fallback. Its width axis gives wide brand names and narrow prices without a second font. Amounts use tabular figures. The product will host the font files itself; only the preview loads them from Google Fonts.
+- **Colour.** Prussian blue accent, dark ink text, red for danger, ochre for notice. Neutrals lean cool. Tenants replace only the accent.
+- **Type.** [Anek](https://github.com/EkType/Anek), by the Indian foundry Ek Type, under the Open Font License. One family covers Latin, Devanagari and eight more Indian scripts, so regional languages are not a fallback. Its width axis gives wide brand names and narrow prices without a second font. Amounts use tabular figures. The web interface serves the font files itself; only the preview loads them from Google Fonts.
 - **Signature: the proof line.** A solid rule on the left, a plain question as its title ("Why this price"), and the evidence inside. It appears only where a claim can be proven, never as decoration.
 
 ## Tokens
@@ -80,5 +80,5 @@ Short, plain, active. Say "Order", "Stock", "Price", not "SKU entity" or "invent
 
 ## Open questions
 
-- Does the proof line help or distract on small phones? Test in round 2.
+- Does the proof line help or distract on small phones?
 - Preview illustrations are placeholders. Real shops bring photographs.

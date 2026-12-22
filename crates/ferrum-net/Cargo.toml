@@ -1,0 +1,31 @@
+[package]
+name = "ferrum-net"
+description = "HTTPS calls to addresses that others choose, kept away from internal systems."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Lets a client talk to this machine over plain HTTP. Never enable it in a release.
+test-support = []
+
+[dependencies]
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client"] }
+hyper-util.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net"] }
+tokio-rustls.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+ferrum-net = { path = ".", features = ["test-support"] }
+tokio = { workspace = true, features = ["io-util"] }
+
+[lints]
+workspace = true

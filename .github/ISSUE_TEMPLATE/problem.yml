@@ -1,0 +1,36 @@
+name: Something is wrong
+description: Ferrum does something it should not, or does not do something it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Not for security problems.** Report those under Security, "Report a vulnerability".
+        Please remove names, addresses, orders and keys from everything you paste.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps that show it
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: From `ferrum --version`, and how you installed it.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Log lines and the `request_id` of the answer
+      render: text

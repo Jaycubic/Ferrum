@@ -1,15 +1,17 @@
 /* Ferrum design tokens. SPDX-License-Identifier: Apache-2.0
-   Colours are named after iron pigments. Components use only the role tokens
-   (--fe-*), never a pigment or a hex value. */
+   Components use only the role tokens (--fe-*), never a source colour or a
+   hex value. */
 
-:root {
+/* Light roles are also set by name, so a light part can sit inside a dark page. */
+:root,
+[data-mode="light"] {
   /* Roles, light */
   --fe-bg: #f3f5f7;
   --fe-surface: #ffffff;
   --fe-sunken: #e9edf1;
   --fe-line: #cfd6dd;
   --fe-line-strong: #76828f;
-  --fe-ink: #16202b; /* iron-gall ink */
+  --fe-ink: #16202b; /* ink */
   --fe-ink-soft: #4c5966;
   --fe-accent: #0b4a7a; /* Prussian blue */
   --fe-accent-strong: #003153;
@@ -22,7 +24,9 @@
   --fe-success: #2f6248; /* green earth */
   --fe-success-soft: #e2f0e8;
   --fe-focus: #0b4a7a;
+}
 
+:root {
   /* Type: Anek covers Latin, Devanagari and eight more Indian scripts */
   --fe-font: "Anek Latin", "Anek Devanagari", system-ui, sans-serif;
   --fe-text-sm: 0.875rem;

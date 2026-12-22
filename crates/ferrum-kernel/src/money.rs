@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::borrow::Cow;
 use std::num::NonZeroU32;
+
+use serde::{Deserialize, Serialize};
+use utoipa::openapi::{RefOr, Schema};
+use utoipa::{PartialSchema, ToSchema};
 
 use crate::Qty;
 
@@ -35,6 +40,20 @@ impl Currency {
         }))
     }
 
+    /// The ISO 4217 code, in capitals.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self.0 {
+            Code::Inr => "INR",
+            Code::Usd => "USD",
+            Code::Eur => "EUR",
+            Code::Gbp => "GBP",
+            Code::Aed => "AED",
+            Code::Jpy => "JPY",
+            Code::Kwd => "KWD",
+        }
+    }
+
     /// Digits after the decimal point: 2 for INR, 0 for JPY, 3 for KWD.
     #[must_use]
     pub fn exponent(self) -> u8 {
@@ -47,7 +66,9 @@ impl Currency {
 }
 
 /// An exact amount: a whole number of minor units (paise, cents) and a currency.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// In JSON, ₹1,299.00 is `{"amount":129900,"currency":"INR"}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(into = "Shape", try_from = "Shape")]
 pub struct Money {
     minor: i64,
     currency: Currency,
@@ -61,6 +82,45 @@ pub enum MoneyError {
     CurrencyMismatch,
     #[error("amount is too large")]
     Overflow,
+}
+
+/// How money travels in JSON.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct Shape {
+    /// Whole minor units: 129900 is ₹1,299.00.
+    amount: i64,
+    #[schema(example = "INR")]
+    currency: Cow<'static, str>,
+}
+
+impl From<Money> for Shape {
+    fn from(money: Money) -> Self {
+        Self {
+            amount: money.minor,
+            currency: Cow::Borrowed(money.currency.code()),
+        }
+    }
+}
+
+impl TryFrom<Shape> for Money {
+    type Error = MoneyError;
+
+    fn try_from(shape: Shape) -> Result<Self, MoneyError> {
+        Ok(Self::new(shape.amount, Currency::parse(&shape.currency)?))
+    }
+}
+
+impl PartialSchema for Money {
+    fn schema() -> RefOr<Schema> {
+        Shape::schema()
+    }
+}
+
+impl ToSchema for Money {
+    fn name() -> Cow<'static, str> {
+        Cow::Borrowed("Money")
+    }
 }
 
 impl Money {
@@ -184,6 +244,23 @@ mod tests {
         assert_eq!(Currency::parse("KWD").unwrap().exponent(), 3);
         assert_eq!(Currency::parse("INR").unwrap().exponent(), 2);
         assert_eq!(Currency::parse("inr"), Err(MoneyError::UnknownCurrency));
+    }
+
+    #[test]
+    fn json_is_minor_units_and_a_code() {
+        let json = r#"{"amount":129900,"currency":"INR"}"#;
+        assert_eq!(serde_json::to_string(&inr(129_900)).unwrap(), json);
+        assert_eq!(serde_json::from_str::<Money>(json).unwrap(), inr(129_900));
+        for bad in [
+            r#"{"amount":1.5,"currency":"INR"}"#,
+            r#"{"amount":1,"currency":"XXX"}"#,
+            r#"{"amount":1,"currency":"INR","was":2}"#,
+        ] {
+            assert!(serde_json::from_str::<Money>(bad).is_err(), "{bad}");
+        }
+        for code in ["INR", "USD", "EUR", "GBP", "AED", "JPY", "KWD"] {
+            assert_eq!(Currency::parse(code).unwrap().code(), code);
+        }
     }
 
     #[test]

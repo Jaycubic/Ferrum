@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const blocks = {};
 for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-  blocks[selector.trim()] = Object.fromEntries(
-    [...body.matchAll(/--fe-([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]),
-  );
+  const colours = Object.fromEntries([...body.matchAll(/--fe-([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
+  // One block can serve several selectors, and one selector can have several blocks.
+  for (const one of selector.split(",").map((x) => x.trim())) blocks[one] = { ...blocks[one], ...colours };
 }
 
 const luminance = (hex) => {

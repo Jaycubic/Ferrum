@@ -41,6 +41,7 @@ fn errors(output: &Output) -> String {
 async fn serve(t: &TestDb) -> (Child, String) {
     let mut child = ferrum(&["serve", "--listen", "127.0.0.1:0"])
         .env("FERRUM_APP_URL", &t.app_url)
+        .env("FERRUM_MASTER_KEY", "5a".repeat(32))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -50,28 +51,50 @@ async fn serve(t: &TestDb) -> (Child, String) {
         .await
         .unwrap();
     let address = first.trim_end().strip_prefix("Listening on http://");
-    (child, address.unwrap().to_owned())
-}
-
-async fn call(address: &str, method: &str, path: &str, key: &str, body: &str) -> (u16, Value) {
-    let mut stream = TcpStream::connect(address).await.unwrap();
-    let request = format!(
-        "{method} {path} HTTP/1.1\r\nhost: {address}\r\nauthorization: Bearer {key}\r\n\
-         idempotency-key: {path}-{method}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    stream.write_all(request.as_bytes()).await.unwrap();
-    let mut reply = String::new();
-    stream.read_to_string(&mut reply).await.unwrap();
-    let (head, body) = reply.split_once("\r\n\r\n").unwrap();
-    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
-    (status, serde_json::from_str(body).unwrap_or(Value::Null))
+    let Some(address) = address else {
+        let ended = child.wait().await;
+        panic!("the server did not start: it printed {first:?} and ended with {ended:?}");
+    };
+    (child, address.to_owned())
 }
 
 async fn terminate(child: &Child) {
     let id = child.id().unwrap().to_string();
     let sent = Command::new("kill").args(["-TERM", &id]).status().await;
     assert!(sent.unwrap().success());
+}
+
+/// A request that is certainly in progress: the server has asked for its body and
+/// waits for it. No timer decides this, so a slow machine changes nothing.
+async fn half_a_request(address: &str, key: &str) -> (TcpStream, String) {
+    let body = json!({
+        "variant_id": Uuid::now_v7(), "location_id": Uuid::now_v7(), "quantity": 5,
+    })
+    .to_string();
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    let head = format!(
+        "POST /v1/stock/receipts HTTP/1.1\r\nhost: {address}\r\nauthorization: Bearer {key}\r\n\
+         idempotency-key: attempt-1\r\ncontent-length: {}\r\nexpect: 100-continue\r\n\
+         connection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let go_on = b"HTTP/1.1 100 Continue\r\n\r\n";
+    let mut answer = vec![0; go_on.len()];
+    stream.read_exact(&mut answer).await.unwrap();
+    assert_eq!(answer, go_on);
+    (stream, body)
+}
+
+/// Waits until the server has taken a signal in: it accepts nobody new.
+async fn closed_to_others(address: &str) {
+    for _ in 0..500 {
+        if TcpStream::connect(address).await.is_err() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the server still accepts connections");
 }
 
 #[tokio::test]
@@ -157,26 +180,16 @@ async fn a_request_in_progress_finishes_when_the_server_is_stopped() {
     let key = line(&owner(&t, &allow).await);
     let (mut server, address) = serve(&t).await;
 
-    let mut blocker = t.owner.pool().begin().await.unwrap();
-    sqlx::query("LOCK TABLE stock.pool IN ACCESS EXCLUSIVE MODE")
-        .execute(&mut *blocker)
-        .await
-        .unwrap();
-    let body = json!({
-        "variant_id": Uuid::now_v7(), "location_id": Uuid::now_v7(), "quantity": 5,
-    })
-    .to_string();
-    let request =
-        tokio::spawn(
-            async move { call(&address, "POST", "/v1/stock/receipts", &key, &body).await },
-        );
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    let (mut stream, body) = half_a_request(&address, &key).await;
     terminate(&server).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    blocker.rollback().await.unwrap();
-
-    let (status, level) = request.await.unwrap();
-    assert_eq!((status, &level["available"]), (201, &json!(5)));
+    closed_to_others(&address).await;
+    stream.write_all(body.as_bytes()).await.unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).await.unwrap();
+    let (head, level) = reply.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 201 "), "{reply}");
+    let level: Value = serde_json::from_str(level).unwrap();
+    assert_eq!(level["available"], 5);
     let ended = tokio::time::timeout(Duration::from_secs(5), server.wait()).await;
     assert!(ended.unwrap().unwrap().success());
 }
@@ -186,6 +199,7 @@ async fn the_worker_stops_when_told() {
     let t = test_support::fresh().await;
     let mut worker = ferrum(&["worker"])
         .env("FERRUM_WORKER_URL", &t.worker_url)
+        .env("FERRUM_MASTER_KEY", "5a".repeat(32))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -198,4 +212,178 @@ async fn the_worker_stops_when_told() {
     terminate(&worker).await;
     let ended = tokio::time::timeout(Duration::from_secs(5), worker.wait()).await;
     assert!(ended.unwrap().unwrap().success());
+}
+
+#[tokio::test]
+async fn a_second_signal_stops_the_server_at_once() {
+    let t = test_support::fresh().await;
+    line(&owner(&t, &["tenant", "create", "acme"]).await);
+    let allow = ["key", "create", "acme", "--allow", "stock:write"];
+    let key = line(&owner(&t, &allow).await);
+    let (mut server, address) = serve(&t).await;
+    let (_stream, _) = half_a_request(&address, &key).await;
+    terminate(&server).await;
+    closed_to_others(&address).await;
+    terminate(&server).await;
+    // The request alone would keep the server for the twenty seconds it may take.
+    let ended = tokio::time::timeout(Duration::from_secs(5), server.wait()).await;
+    assert!(!ended.unwrap().unwrap().success());
+}
+
+#[tokio::test]
+async fn the_operator_manages_keys_domains_and_tenants() {
+    let t = test_support::fresh().await;
+    let id = line(&owner(&t, &["tenant", "create", "acme"]).await);
+    let create = [
+        "key",
+        "create",
+        "acme",
+        "--allow",
+        "stock:read",
+        "--label",
+        "Till",
+    ];
+    let key = line(&owner(&t, &create).await);
+    let listed = line(&owner(&t, &["key", "list", "acme"]).await);
+    let four = &key[key.len() - 4..];
+    assert!(
+        listed.contains(&format!("...{four}  Till  stock:read")),
+        "{listed}"
+    );
+    assert!(!listed.contains(&key));
+
+    line(&owner(&t, &["tenant", "suspend", "acme"]).await);
+    assert!(t.db.resolve_key(&key).await.unwrap().is_none());
+    let tenants = line(&owner(&t, &["tenant", "list"]).await);
+    assert_eq!(tenants, format!("{id}  acme  suspended"));
+    line(&owner(&t, &["tenant", "activate", "acme"]).await);
+    assert!(t.db.resolve_key(&key).await.unwrap().is_some());
+
+    let key_id = listed.split(' ').next().unwrap();
+    line(&owner(&t, &["key", "revoke", "acme", key_id]).await);
+    assert!(t.db.resolve_key(&key).await.unwrap().is_none());
+    let again = owner(&t, &["key", "revoke", "acme", key_id]).await;
+    assert!(!again.status.success());
+
+    line(&owner(&t, &["domain", "add", "acme", "acme.test"]).await);
+    assert_eq!(
+        line(&owner(&t, &["domain", "list", "acme"]).await),
+        "acme.test"
+    );
+    line(&owner(&t, &["domain", "remove", "acme", "acme.test"]).await);
+    assert!(t.db.resolve_domain("acme.test").await.unwrap().is_none());
+    let again = owner(&t, &["domain", "remove", "acme", "acme.test"]).await;
+    assert!(errors(&again).contains("acme.test"));
+}
+
+#[tokio::test]
+async fn the_operators_invitation_puts_the_first_owner_in_charge() {
+    let t = test_support::fresh().await;
+    line(&owner(&t, &["tenant", "create", "acme"]).await);
+    let invite = || {
+        let mut command = ferrum(&["staff", "invite", "acme", "olive@example.test"]);
+        command
+            .env("FERRUM_OWNER_URL", &t.owner_url)
+            .env("FERRUM_MASTER_KEY", "5a".repeat(32));
+        command
+    };
+    let nowhere = invite().output().await.unwrap();
+    assert!(errors(&nowhere).contains("domain add"));
+    line(&owner(&t, &["domain", "add", "acme", "127.0.0.1"]).await);
+    let link = line(&invite().output().await.unwrap());
+    let token = link.strip_prefix("https://127.0.0.1/desk/invite/").unwrap();
+
+    let (_server, address) = serve(&t).await;
+    let path = format!("/v1/invites/{token}");
+    let body = json!({ "password": "teal ladder orbit" }).to_string();
+    let mut stream = TcpStream::connect(&address).await.unwrap();
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nhost: {address}\r\ncontent-length: {}\r\n\
+         connection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).await.unwrap();
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    assert!(reply.contains("staff:manage"));
+}
+
+#[tokio::test]
+async fn serve_refuses_a_directory_without_a_web_interface() {
+    let empty = std::env::temp_dir().join(format!("ferrum-{}", Uuid::now_v7()));
+    std::fs::create_dir(&empty).unwrap();
+    let refused = ferrum(&["serve", "--web"]).arg(&empty).output().await;
+    std::fs::remove_dir(&empty).unwrap();
+    let refused = refused.unwrap();
+    assert!(!refused.status.success());
+    assert!(errors(&refused).contains("index.html is missing"));
+}
+
+/// A sound journal is reported as sound, live and as a file, and an altered one is
+/// not.
+#[tokio::test]
+async fn verify_finds_an_altered_journal() {
+    use ferrum_journal::{Data, Kind, append, seal_batch};
+
+    let t = test_support::fresh().await;
+    let a = t.tenant("acme").await;
+    let key = "5a".repeat(32);
+    let vault = ferrum_vault::Vault::from_hex(&key).unwrap();
+    let mut tx = t.worker.tenant_tx(&a, "test").await.unwrap();
+    for units in 0..3 {
+        let data = Data::new().count("units", units);
+        append(&mut tx, Kind::StockReceived, Uuid::now_v7(), data)
+            .await
+            .unwrap();
+    }
+    seal_batch(&mut tx, &vault.tenant(a.tenant()), 10)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let file = std::env::temp_dir().join(format!("ferrum-{}.ndjson", Uuid::now_v7()));
+    let path = file.to_str().unwrap();
+    let live = |args: Vec<String>| {
+        let mut command = ferrum(&[]);
+        command
+            .arg("verify")
+            .args(args)
+            .env("FERRUM_OWNER_URL", &t.owner_url)
+            .env("FERRUM_MASTER_KEY", &key);
+        async move { command.output().await.unwrap() }
+    };
+    let owned = |args: &[&str]| args.iter().map(|&a| a.to_owned()).collect::<Vec<_>>();
+    let sound = live(owned(&["acme", "--export", path])).await;
+    assert!(line(&sound).contains("sound: 3 events in 1 seals"));
+    // An export never overwrites a file.
+    let again = live(owned(&["acme", "--export", path])).await;
+    assert!(!again.status.success());
+    let unknown = live(owned(&["nobody"])).await;
+    assert!(errors(&unknown).contains("nobody"));
+
+    // Neither the database nor the master key is needed for a file.
+    let offline = ferrum(&["verify", "--file", path]).output().await.unwrap();
+    assert!(line(&offline).contains("sound: 3 events in 1 seals"));
+    let other_key = ferrum(&["verify", "--file", path, "--public-key", &"A".repeat(43)]);
+    let other_key = { other_key }.output().await.unwrap();
+    assert!(!other_key.status.success());
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replacen("\"units\":1", "\"units\":7", 1)).unwrap();
+    let altered = ferrum(&["verify", "--file", path]).output().await.unwrap();
+    std::fs::remove_file(&file).unwrap();
+    assert!(!altered.status.success());
+    assert!(errors(&altered).contains("seal 1"));
+
+    let mut tx = t.owner.tenant_tx(&a, "test").await.unwrap();
+    for sql in [
+        "ALTER TABLE journal.event DISABLE TRIGGER USER",
+        "UPDATE journal.event SET data = '{\"units\": 7}' WHERE seq = 2",
+    ] {
+        sqlx::query(sql).execute(tx.conn()).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let altered = live(owned(&["acme"])).await;
+    assert!(!altered.status.success());
+    assert!(errors(&altered).contains("seal 1"));
 }

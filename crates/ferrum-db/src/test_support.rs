@@ -8,7 +8,7 @@ use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 use uuid::Uuid;
 
-use crate::{Db, Owner, TenantScope, WorkerDb};
+use crate::{ConsoleDb, Db, Owner, TenantScope, WorkerDb};
 
 const PASSWORD: &str = "ferrum-test";
 /// Any fixed number: it stops tests from creating the shared roles together.
@@ -17,18 +17,23 @@ const ROLES_LOCK: i64 = 7_400;
 pub struct TestDb {
     pub db: Db,
     pub worker: WorkerDb,
+    pub console: ConsoleDb,
     pub owner: Owner,
+    /// The superuser's address of the server's own database, outside this one.
+    pub server_url: String,
+    /// The superuser's address of this database.
     pub admin_url: String,
     pub app_url: String,
     pub owner_url: String,
     pub worker_url: String,
+    pub console_url: String,
 }
 
 /// A new, migrated database. It lives until the test container stops.
 pub async fn fresh() -> TestDb {
-    let admin_url = std::env::var("FERRUM_TEST_ADMIN_URL")
+    let server_url = std::env::var("FERRUM_TEST_ADMIN_URL")
         .expect("FERRUM_TEST_ADMIN_URL is not set: run this through scripts/test-db.sh");
-    let mut admin = PgConnection::connect(&admin_url).await.unwrap();
+    let mut admin = PgConnection::connect(&server_url).await.unwrap();
     let mut roles = admin.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(ROLES_LOCK)
@@ -39,7 +44,12 @@ pub async fn fresh() -> TestDb {
         .execute(&mut *roles)
         .await
         .unwrap();
-    for role in ["ferrum_owner", "ferrum_app", "ferrum_worker"] {
+    for role in [
+        "ferrum_owner",
+        "ferrum_app",
+        "ferrum_worker",
+        "ferrum_console",
+    ] {
         let sql = format!("ALTER ROLE {role} PASSWORD '{PASSWORD}'");
         sqlx::query(AssertSqlSafe(sql))
             .execute(&mut *roles)
@@ -56,22 +66,28 @@ pub async fn fresh() -> TestDb {
         .unwrap();
     admin.close().await.unwrap();
 
-    let server: PgConnectOptions = admin_url.parse().unwrap();
+    let server: PgConnectOptions = server_url.parse().unwrap();
+    let (address, _) = server_url.rsplit_once('/').unwrap();
+    let admin_url = format!("{address}/{name}");
     let (host, port) = (server.get_host(), server.get_port());
     let url = |role: &str| format!("postgres://{role}:{PASSWORD}@{host}:{port}/{name}");
     let (app_url, owner_url, worker_url) =
         (url("ferrum_app"), url("ferrum_owner"), url("ferrum_worker"));
+    let console_url = url("ferrum_console");
 
     let owner = Owner::connect(&owner_url).await.unwrap();
     owner.migrate().await.unwrap();
     TestDb {
         db: Db::connect(&app_url, 20).await.unwrap(),
         worker: WorkerDb::connect(&worker_url).await.unwrap(),
+        console: ConsoleDb::connect(&console_url).await.unwrap(),
         owner,
+        server_url,
         admin_url,
         app_url,
         owner_url,
         worker_url,
+        console_url,
     }
 }
 
@@ -85,9 +101,10 @@ impl TestDb {
     pub async fn deadlocks(self) -> i64 {
         self.db.pool().close().await;
         self.worker.pool().close().await;
+        self.console.pool().close().await;
         self.owner.pool().close().await;
         let name = self.app_url.rsplit('/').next().unwrap();
-        let mut admin = PgConnection::connect(&self.admin_url).await.unwrap();
+        let mut admin = PgConnection::connect(&self.server_url).await.unwrap();
         for _ in 0..200 {
             let open: i64 =
                 sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = $1")

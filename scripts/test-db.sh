@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Runs a command against a throwaway PostgreSQL 18, then stops it.
 #   scripts/test-db.sh cargo test --workspace
 set -euo pipefail
 
-name=ferrum-test-pg
+# FERRUM_TEST_DB_NAME lets two runs that know of each other go side by side.
+name=${FERRUM_TEST_DB_NAME:-ferrum-test-pg}
 engine=${FERRUM_CONTAINER_ENGINE:-podman}
 
 if [ $# -eq 0 ]; then
@@ -33,11 +35,19 @@ else
     settings+=(-c fsync=off -c synchronous_commit=off -c full_page_writes=off)
 fi
 
-stop() { "$engine" stop -t 5 "$name" >/dev/null 2>&1 || true; }
+# A test that meets a busy database learns only that. The database's log says what
+# waited, for how long, and for whom.
+settings+=(-c log_lock_waits=on -c log_checkpoints=on -c log_min_duration_statement=1000)
+stop() {
+    "$engine" logs "$name" 2>&1 |
+        grep -E 'timeout|still waiting|deadlock detected|checkpoint complete|duration:|Process holding' |
+        cut -c1-400 | sed 's/^/DB: /' | tail -n 200 || true
+    "$engine" stop -t 5 "$name" >/dev/null 2>&1 || true
+}
 trap stop EXIT
 
 # --rm: the container and its data go away when it stops.
-"$engine" run -d --rm --name "$name" --cpus "$cpus" --memory 1g \
+"$engine" run -d --rm --name "$name" --cpus "$cpus" --memory 1g --memory-swap 1g \
     -e POSTGRES_PASSWORD=ferrum-test \
     -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 "${network[@]}" \
     docker.io/library/postgres:18 "${settings[@]}" >/dev/null

@@ -19,13 +19,13 @@ pub async fn live() -> StatusCode {
     StatusCode::OK
 }
 
-/// Ferrum can do its work: the database answers.
+/// Ferrum can do its work: the database answers and has every table it needs.
 #[utoipa::path(get, path = "/health/ready", tag = "health", responses(
-    (status = 200, description = "The database answers"),
+    (status = 200, description = "The database answers and is up to date"),
     (status = 503, description = "It does not", body = Problem, content_type = "application/problem+json"),
 ))]
 pub async fn ready(State(db): State<Db>) -> Result<StatusCode, Problem> {
-    match tokio::time::timeout(PATIENCE, db.ping()).await {
+    match tokio::time::timeout(PATIENCE, db.ready()).await {
         Ok(Ok(())) => Ok(StatusCode::OK),
         Ok(Err(error)) => {
             tracing::warn!(%error, "not ready");

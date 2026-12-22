@@ -4,15 +4,31 @@ use std::env::{self, VarError};
 
 pub const HELP: &str = "\
 Connection strings, such as postgres://ferrum_app:password@localhost/ferrum:
-  FERRUM_OWNER_URL   for migrate, tenant and key
+  FERRUM_OWNER_URL   for migrate, tenant, domain, key and staff
   FERRUM_APP_URL     for serve
   FERRUM_WORKER_URL  for worker
-Add _FILE to a name to give the path of a file that holds the string.
+  FERRUM_CONSOLE_URL for serve, if the operator's console is on
+FERRUM_MASTER_KEY is 64 hexadecimal characters, from `openssl rand -hex 32`, for
+serve, worker and staff. Personal data and secrets are sealed with it: back it up apart
+from the database, because without it they cannot be read.
+Add _FILE to one of these names, or to FERRUM_SMTP_PASSWORD, to give the path of a
+file that holds the string.
+FERRUM_MAIL says how the worker sends mail:
+  smtp          with FERRUM_SMTP_HOST, FERRUM_MAIL_FROM, and if needed
+                FERRUM_SMTP_PORT (465), FERRUM_SMTP_USER and FERRUM_SMTP_PASSWORD.
+                The connection always uses TLS
+  log-dev-only  writes it to the log, with sign-in codes. For development only
+  off           keeps it waiting. This is the default
+The operator's console, for serve and operator:
+  FERRUM_CONSOLE_HOSTS  where it answers, separated by commas. Without it, it is off
+  FERRUM_SHOP_DOMAIN    new shops answer at <short name>.<this domain>
+  FERRUM_SIGN_UP        `on` lets strangers open a shop on the plan `trial`
+  FERRUM_CLOSING_DAYS   from closing a shop to deleting it, 7 to 365. Usually 30
 FERRUM_LOG sets how much is logged: error, warn, info or debug.";
 
-/// Reads a connection string from the variable `name`, or from the file named by
+/// Reads a secret, such as a connection string, from the variable `name`, or from the file named by
 /// `name` with `_FILE` added. Errors never contain the string.
-pub fn url(name: &str) -> Result<String, String> {
+pub fn secret(name: &str) -> Result<String, String> {
     let file_name = format!("{name}_FILE");
     match (read(name)?, read(&file_name)?) {
         (Some(_), Some(_)) => Err(format!("set {name} or {file_name}, not both")),
@@ -22,6 +38,13 @@ pub fn url(name: &str) -> Result<String, String> {
             .map_err(|error| format!("cannot read {path}, named by {file_name}: {error}")),
         (None, None) => Err(format!("set {name} or {file_name}")),
     }
+}
+
+/// A setting that is no secret and may be missing. An empty one is missing too.
+pub fn setting(name: &str) -> Result<Option<String>, String> {
+    Ok(read(name)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty()))
 }
 
 fn read(name: &str) -> Result<Option<String>, String> {

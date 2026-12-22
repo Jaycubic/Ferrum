@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Work done for each tenant in every round of the worker. Each file belongs to
+//! one module of Ferrum.
+
+pub mod console;
+pub mod identity;
+pub mod journal;
+pub mod orders;
+pub mod payments;
+pub mod trade;
+
+use ferrum_db::{TenantScope, WorkerDb};
+use ferrum_vault::Vault;
+
+use crate::mailer::Mailer;
+
+/// What a job may use.
+#[derive(Clone, Debug)]
+pub struct Tools {
+    pub db: WorkerDb,
+    pub vault: Vault,
+    pub mailer: Mailer,
+}
+
+pub type JobError = Box<dyn std::error::Error + Send + Sync>;
+
+/// Runs every job for one tenant. One job's failure does not stop the others.
+/// Returns how many things were done, and how many jobs failed.
+pub async fn run_all(tools: &Tools, scope: &TenantScope) -> (u64, u64) {
+    let results = [
+        ("console", console::run(tools, scope).await),
+        ("identity", identity::run(tools, scope).await),
+        ("journal", journal::run(tools, scope).await),
+        ("orders", orders::run(tools, scope).await),
+        ("payments", payments::run(tools, scope).await),
+        ("trade", trade::run(tools, scope).await),
+    ];
+    let (mut done, mut failed) = (0, 0);
+    for (job, result) in results {
+        match result {
+            Ok(count) => done += count,
+            Err(error) => {
+                failed += 1;
+                tracing::error!(tenant = %scope.tenant(), job, %error, "a job failed");
+                console::note_failure(tools, scope, job).await;
+            }
+        }
+    }
+    (done, failed)
+}
