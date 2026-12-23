@@ -15,5 +15,5 @@
   "sideEffects": false,
   "scripts": { "build": "tsc -p .", "check": "tsc -p . --noEmit" },
   "engines": { "node": ">=22" },
-  "devDependencies": { "typescript": "~6.0.3" }
+  "devDependencies": { "typescript": "~7.0.2" }
 }
