@@ -30,7 +30,7 @@ lynerrum-payments = { path = "crates/lynerrum-payments" }
 lynerrum-orders = { path = "crates/lynerrum-orders" }
 lynerrum-trade = { path = "crates/lynerrum-trade" }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
-base64 = "0.22"
+base64 = "0.23"
 csv = "1"
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 form_urlencoded = "1"
