@@ -30,6 +30,9 @@ for (const bg of ["bg", "surface", "sunken"]) {
 for (const tone of ["accent", "danger", "notice", "success"]) pairs.push([tone, `${tone}-soft`, 4.5], ["ink", `${tone}-soft`, 4.5]);
 pairs.push(["on-accent", "accent", 4.5], ["on-accent", "accent-strong", 4.5]);
 
+for (const bg of ["brand", "brand-deep", "brand-raised"]) pairs.push(["on-brand", bg, 4.5], ["on-brand-soft", bg, 4.5], ["signal", bg, 3]);
+pairs.push(["on-signal", "signal", 4.5], ["on-signal", "signal-strong", 4.5]);
+
 let failures = 0;
 let checks = 0;
 for (const tenant of ["lynerrum", "terra", "vana"]) {

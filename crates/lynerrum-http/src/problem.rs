@@ -212,6 +212,32 @@ impl Problem {
         )
     }
 
+    /// What began at Google cannot be finished: too old, used, or another browser's.
+    pub fn google_sign_in() -> Self {
+        Self::new(
+            StatusCode::UNAUTHORIZED,
+            "google_sign_in",
+            "This sign-in with Google has ended or does not belong to this browser. Begin again.",
+        )
+    }
+
+    /// The same for everybody who may not, so that nobody learns who works here.
+    pub fn google_not_accepted() -> Self {
+        Self::new(
+            StatusCode::UNAUTHORIZED,
+            "google_not_accepted",
+            "This Google account cannot sign in here. Use your email address and password.",
+        )
+    }
+
+    pub fn google_unavailable() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "google_unavailable",
+            "Google does not answer. Try again in a moment, or sign in another way.",
+        )
+    }
+
     pub fn cross_site() -> Self {
         Self::new(
             StatusCode::FORBIDDEN,

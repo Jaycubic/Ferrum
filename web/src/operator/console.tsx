@@ -6,7 +6,8 @@ import * as op from "@lynerrum/client/operator";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
-import { keyOf, onSignedOut, useGet, useList, useSend } from "../lib/api";
+import { keyOf, useGet, useList, useSend } from "../lib/api";
+import { useSessionEnd, useSignOut } from "../lib/session";
 import { ago, date, moment } from "../lib/dates";
 import { isEmail } from "../lib/india";
 import { bytes } from "../lib/quantity";
@@ -14,8 +15,9 @@ import { isStatus } from "../lib/problem";
 import { TENANT } from "../lib/states";
 import { Qr } from "../ui/qr";
 import { Icon } from "../ui/icons";
-import { Amount, Bones, Button, ButtonLink, Check, Confirm, Dialog, Empty, Failure, IconButton, KeyValues, ListTable, Load, MoneyField, Note, Secret, SelectField, Table, Tag, TextField, ui, useDebounced, useForm, useToast } from "../ui/kit";
-import { Card, Gate, Page, work, Workspace } from "../ui/work";
+import { Amount, Bones, Button, ButtonLink, Check, CodeField, Confirm, Dialog, Empty, Failure, IconButton, KeyValues, ListTable, Load, MoneyField, Note, PasswordField, Secret, SelectField, Table, Tag, TextField, ui, useDebounced, useForm, useToast } from "../ui/kit";
+import { Gate } from "../ui/gate";
+import { Card, Page, work, Workspace } from "../ui/work";
 import s from "./console.module.css";
 
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -28,12 +30,12 @@ const Domain = ({ name }: { name: string }) => name.split(".").map((part, i) => 
 
 export const Console = () => <Routes><Route path="/invite/:token" element={<Invite />} /><Route path="*" element={<Inside />} /></Routes>;
 function Inside() {
-  const me = useGet(op.session(), { stale: 60_000 }), client = useQueryClient(), out = useSend(op.signOut, { done: () => client.clear() });
-  useEffect(() => onSignedOut(() => { if (client.getQueryData(keyOf(op.session()))) client.removeQueries({ queryKey: keyOf(op.session()) }); }), [client]);
+  const me = useGet(op.session(), { stale: 60_000 }), go = useNavigate(), say = useToast(), out = useSignOut(op.signOut, op.session, () => { void go("/"); say("You are signed out."); });
+  useSessionEnd(op.session);
   if (me.isPending) return <main><Bones rows={8} /></main>;
   if (!me.data) return isStatus(me.error, 401) ? <SignIn /> : <main><Failure error={me.error} retry={() => void me.refetch()} /></main>;
   return (
-    <Workspace name="Lynerrum" kind="Console" who={me.data.email ?? "Operator"} onSignOut={() => void out.run()} places={[{ to: "/", label: "Shops", icon: "shelf" }, { to: "/plans", label: "Plans", icon: "tag" }, { to: "/health", label: "Health", icon: "server" }, { to: "/trail", label: "Trail", icon: "journal" }]}>
+    <Workspace name="Lynerrum" kind="Console" who={{ name: me.data.email ?? "Operator" }} out={out} places={[{ to: "/", label: "Shops", icon: "shelf" }, { to: "/plans", label: "Plans", icon: "tag" }, { to: "/health", label: "Health", icon: "server" }, { to: "/trail", label: "Trail", icon: "journal" }]}>
       <Routes><Route index element={<Tenants />} /><Route path="new" element={<NewTenant />} /><Route path="tenants/:id" element={<TenantPage />} /><Route path="plans" element={<Plans />} /><Route path="health" element={<HealthPage />} /><Route path="trail" element={<TrailPage />} /><Route path="*" element={<Empty title="There is no screen here" action={<ButtonLink to="/">Go to shops</ButtonLink>} />} /></Routes>
     </Workspace>
   );
@@ -41,7 +43,7 @@ function Inside() {
 function SignIn() {
   const client = useQueryClient(), form = useForm({ email: "", password: "", code: "" }, (v) => ({ email: !isEmail(v.email.trim()) && "Type your work email.", password: !v.password && "Type your password.", code: !/^\d{6}$/.test(v.code.trim()) && "The code has 6 digits." }));
   const send = useSend(op.signIn, { done: () => client.invalidateQueries({ queryKey: keyOf(op.session()) }) });
-  return <Gate brand="Lynerrum Console" title="Sign in"><form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ email: v.email.trim(), password: v.password, code: v.code.trim() }))}><TextField label="Email" type="email" autoComplete="username" autoFocus {...form.bind("email")} /><TextField label="Password" type="password" autoComplete="current-password" {...form.bind("password")} /><TextField label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...form.bind("code")} /><Failure error={send.error} /><Button type="submit" look="primary" busy={send.busy}>Sign in</Button></form></Gate>;
+  return <Gate kind="Console" title="Sign in"><form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ email: v.email.trim(), password: v.password, code: v.code.trim() }))}><TextField label="Email" type="email" autoComplete="username" autoFocus {...form.bind("email")} /><PasswordField label="Password" autoComplete="current-password" {...form.bind("password")} /><CodeField label="Code from your authenticator app" {...form.bind("code")} /><Failure error={send.error} /><Button type="submit" look="primary" busy={send.busy}>Sign in</Button></form></Gate>;
 }
 /** For operators. The link comes from the command line and works once. */
 function Invite() {
@@ -49,9 +51,9 @@ function Invite() {
   const first = useForm({ password: "", again: "" }, (v) => ({ password: v.password.length < 12 && "Use at least 12 letters. A short sentence works well.", again: v.again !== v.password && "The two do not match." })), code = useForm({ code: "" }, (v) => ({ code: !/^\d{6}$/.test(v.code.trim()) && "The code has 6 digits." }));
   const accept = useSend(op.acceptInvite, { done: setSetup }), confirm = useSend(op.confirmInvite, { done: () => { client.clear(); void go("/", { replace: true }); } });
   return (
-    <Gate brand="Lynerrum Console" title={setup ? "Connect your authenticator app" : "Choose a password"}>
-      {!setup ? <form key="password" className={ui.stack} noValidate onSubmit={first.submit((v) => void accept.run(token, v.password))}><p>Next, you connect an authenticator app. An operator cannot sign in without one.</p><TextField label="New password" type="password" autoComplete="new-password" hint="12 letters or more." {...first.bind("password")} /><TextField label="New password again" type="password" autoComplete="new-password" {...first.bind("again")} />{isStatus(accept.error, 404) ? <Note tone="bad">This link has ended or was used before. Ask for a new one.</Note> : <Failure error={accept.error} />}<Button type="submit" look="primary" busy={accept.busy}>Go on</Button></form>
-        : <form key="code" className={ui.stack} noValidate onSubmit={code.submit((v) => void confirm.run(token, v.code.trim()))}><p>1. Scan this with your app.</p><Qr text={setup.uri} /><details><summary>I cannot scan it</summary><p>Type this key in the app:</p><Secret label="Key for the app" value={setup.secret} /></details><p>2. Type the code the app shows.</p><TextField label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...code.bind("code")} /><Failure error={confirm.error} /><Button type="submit" look="primary" busy={confirm.busy}>Finish</Button></form>}
+    <Gate kind="Console" title={setup ? "Connect your authenticator app" : "Choose a password"}>
+      {!setup ? <form key="password" className={ui.stack} noValidate onSubmit={first.submit((v) => void accept.run(token, v.password))}><p>Next, you connect an authenticator app. An operator cannot sign in without one.</p><PasswordField strength label="New password" autoComplete="new-password" hint="12 letters or more. A short sentence works well." {...first.bind("password")} /><PasswordField label="New password again" autoComplete="new-password" {...first.bind("again")} />{isStatus(accept.error, 404) ? <Note tone="bad">This link has ended or was used before. Ask for a new one.</Note> : <Failure error={accept.error} />}<Button type="submit" look="primary" busy={accept.busy}>Go on</Button></form>
+        : <form key="code" className={ui.stack} noValidate onSubmit={code.submit((v) => void confirm.run(token, v.code.trim()))}><p>1. Scan this with your app.</p><Qr text={setup.uri} /><details><summary>I cannot scan it</summary><p>Type this key in the app:</p><Secret label="Key for the app" value={setup.secret} /></details><p>2. Type the code the app shows.</p><CodeField label="Code" {...code.bind("code")} /><Failure error={confirm.error} /><Button type="submit" look="primary" busy={confirm.busy}>Finish</Button></form>}
     </Gate>
   );
 }
@@ -63,7 +65,7 @@ function useAgain(): { again: (then: () => void) => void; dialog: ReactNode } {
   return { again: (run) => setThen(() => run), dialog: then && (
     <Dialog title="Confirm it is you" open onClose={() => { setThen(null); send.clear(); }}><form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ email: email || v.email.trim(), password: v.password, code: v.code.trim() }))}>
       <p>This changes a shop or a plan. After you confirm, you are not asked again for 10 minutes.</p>
-      {!email && <TextField label="Email" type="email" autoComplete="username" {...form.bind("email")} />}<TextField label="Password" type="password" autoComplete="current-password" autoFocus {...form.bind("password")} /><TextField label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...form.bind("code")} />
+      {!email && <TextField label="Email" type="email" autoComplete="username" {...form.bind("email")} />}<PasswordField label="Password" autoComplete="current-password" autoFocus {...form.bind("password")} /><CodeField label="Code from your authenticator app" {...form.bind("code")} />
       <Failure error={send.error} /><Button type="submit" look="primary" busy={send.busy}>Confirm</Button>
     </form></Dialog>
   ) };
@@ -74,7 +76,7 @@ function Tenants() {
   return (
     <Page title="Shops" actions={<ButtonLink look="primary" to="/new"><Icon name="plus" size={16} />Open a shop</ButtonLink>}>
       <div className={work.filters}><div className={work.grow}><TextField label="Find a shop" required={false} type="search" placeholder="Name or domain" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
-      <ListTable list={list} label="Shops" id={(t) => t.id} empty={<Empty title={slow ? "No shop matches" : "No shops yet"}>{slow ? "Try a shorter word." : "Open the first one."}</Empty>} columns={[{ head: "Shop", cell: (t) => <><Link to={`/tenants/${t.id}`}>{t.name}</Link><br /><span className="small soft"><Domain name={t.domains[0] ?? t.slug} /></span></> }, { head: "State", cell: (t) => <Tag tone={TENANT[t.state][0]}>{TENANT[t.state][1]}</Tag> }, { head: "Plan", cell: (t) => plans.find((p) => p.code === t.plan)?.name ?? t.plan }, { head: "Cell", cell: (t) => t.cell }, { head: "Orders, 30 days", right: true, cell: (t) => t.usage.orders_30_days.toLocaleString("en-IN") }, { head: "Products", right: true, cell: (t) => t.usage.products.toLocaleString("en-IN") }, { head: "Storage", right: true, cell: (t) => bytes(t.usage.storage_bytes) }, { head: "Opened", cell: (t) => date(t.created_at) }]} />
+      <ListTable list={list} label="Shops" id={(t) => t.id} empty={<Empty title={slow ? "No shop matches" : "No shops yet"}>{slow ? "Try a shorter word." : "Open the first one."}</Empty>} columns={[{ head: "Shop", cell: (t) => <><Link to={`/tenants/${t.id}`}>{t.name}</Link><br /><span className="small soft"><Domain name={t.domains[0] ?? t.slug} /></span></> }, { head: "State", cell: (t) => <Tag tone={TENANT[t.state][0]}>{TENANT[t.state][1]}</Tag> }, { head: "Plan", cell: (t) => plans.find((p) => p.code === t.plan)?.name ?? t.plan }, { head: "Cell", lesser: true, cell: (t) => <span className={ui.keep}>{t.cell}</span> }, { head: "Orders, 30 days", right: true, cell: (t) => t.usage.orders_30_days.toLocaleString("en-IN") }, { head: "Products", right: true, cell: (t) => t.usage.products.toLocaleString("en-IN") }, { head: "Storage", lesser: true, right: true, cell: (t) => bytes(t.usage.storage_bytes) }, { head: "Opened", lesser: true, cell: (t) => date(t.created_at) }]} />
     </Page>
   );
 }

@@ -17,7 +17,6 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::routing::{delete, get, post, put};
 use lynerrum_db::{ConsoleDb, TenantTx};
-use lynerrum_identity::Token;
 use lynerrum_tenancy::limits::Resource;
 use lynerrum_tenancy::operator::{self, OperatorId};
 use lynerrum_tenancy::shop::Names;
@@ -133,7 +132,6 @@ impl FromRequestParts<AppState> for AtConsole {
 pub struct Operator {
     pub console: Arc<Console>,
     pub id: OperatorId,
-    pub token: Token,
     fresh: bool,
 }
 
@@ -166,7 +164,6 @@ impl FromRequestParts<AppState> for Operator {
         Ok(Self {
             console,
             id: session.operator,
-            token,
             fresh: session.fresh,
         })
     }

@@ -4,6 +4,8 @@
 //! Routes that take a password, a code or an invitation need no `Idempotency-Key`:
 //! their answer sets a cookie, and a stored copy of it would be a second key.
 
+pub(crate) mod google;
+
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
@@ -58,6 +60,13 @@ use crate::state::AppState;
     host_sign_in,
     get_host_setting,
     put_host_setting,
+    google::start,
+    google::sign_in,
+    google::options,
+    google::staff_start,
+    google::staff_sign_in,
+    google::get_setting,
+    google::put_setting,
     customer_sign_out,
     me,
     change_me,
@@ -75,6 +84,9 @@ pub struct Api;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/v1/session", post(sign_in).get(who_am_i).delete(sign_out))
+        .route("/v1/session/options", get(google::options))
+        .route("/v1/session/google/start", post(google::staff_start))
+        .route("/v1/session/google", post(google::staff_sign_in))
         .route("/v1/session/fresh", post(refresh))
         .route("/v1/session/password", post(change_password))
         .route("/v1/session/two-factor", post(begin_two_factor))
@@ -99,6 +111,12 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/v1/settings/host-sign-in",
             get(get_host_setting).put(put_host_setting),
+        )
+        .route("/shop/session/google/start", post(google::start))
+        .route("/shop/session/google", post(google::sign_in))
+        .route(
+            "/v1/settings/google-sign-in",
+            get(google::get_setting).put(google::put_setting),
         )
         .route("/shop/me", get(me).put(change_me).delete(erase_me))
         .route("/shop/me/addresses", get(my_addresses))

@@ -92,7 +92,10 @@ pub(crate) async fn send(
             ),
         ),
     };
-    if let Some(url) = &head.shop_url {
+    // Asked now and not when the order was placed, so that a shop that moves behind
+    // another website also takes its older orders along.
+    let public = lynerrum_storefront::public_address(tx).await?;
+    if let Some(url) = public.as_ref().or(head.shop_url.as_ref()) {
         let token = String::from_utf8(own.open(TOKEN, &head.token_sealed)?)
             .map_err(|_| OrderError::Broken("an order's token"))?;
         let _ = write!(

@@ -23,6 +23,7 @@ const Track = lazy(() => import("./orders").then((m) => ({ default: m.Track })))
 const CreditNotesPage = lazy(() => import("./orders").then((m) => ({ default: m.CreditNotesPage })));
 const InvoicePage = lazy(() => import("./orders").then((m) => ({ default: m.InvoicePage })));
 const SignIn = lazy(() => import("./account").then((m) => ({ default: m.SignIn })));
+const GoogleSignInReturn = lazy(() => import("./account").then((m) => ({ default: m.GoogleSignInReturn })));
 const Account = lazy(() => import("./account"));
 const Legal = lazy(() => import("./legal"));
 
@@ -47,6 +48,7 @@ export function Store() {
               <Route path="orders/:number/invoice" element={<InvoicePage />} />
               <Route path="orders/:number/credit-notes" element={<CreditNotesPage />} />
               <Route path="sign-in" element={<SignIn />} />
+              <Route path="sign-in/google" element={<GoogleSignInReturn />} />
               <Route path="account/:section?" element={<Account />} />
               <Route path="legal/:page" element={<Legal />} />
               <Route path="*" element={<Lost />} />

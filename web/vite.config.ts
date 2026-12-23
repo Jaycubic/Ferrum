@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -11,7 +12,8 @@ const isApi = (path: string) => API_PATHS.some((p) => path === p || path.startsW
 const pageOf = (path: string) =>
   /^(\/panel)?\/desk(\/|$)/.test(path) ? "/desk.html"
     : /^\/(trade-desk|panel\/trade)(\/|$)/.test(path) ? "/trade-desk.html"
-      : path === "/operator" || path.startsWith("/operator/") ? "/operator.html" : "/index.html";
+      : path === "/operator" || path.startsWith("/operator/") ? "/operator.html"
+        : path === "/welcome" ? "/welcome.html" : "/index.html";
 
 function lynerrumDev(): Plugin {
   return {
@@ -48,6 +50,6 @@ export default defineConfig({
   },
   build: {
     target: "es2022", sourcemap: false, assetsInlineLimit: 0,
-    rollupOptions: { input: { store: here("index.html"), desk: here("desk.html"), trade: here("trade-desk.html"), operator: here("operator.html") } },
+    rollupOptions: { input: { store: here("index.html"), desk: here("desk.html"), trade: here("trade-desk.html"), operator: here("operator.html"), ...(existsSync(here("welcome.html")) ? { welcome: here("welcome.html") } : {}) } },
   },
 });

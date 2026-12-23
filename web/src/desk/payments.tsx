@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { keyOf, useGet, useSend } from "../lib/api";
 import { moment } from "../lib/dates";
-import { Button, Check, Empty, Failure, Load, Note, Secret, Table, Tag, TextField, ui, useForm, useToast } from "../ui/kit";
+import { Button, Check, Empty, Failure, Load, Note, PasswordField, Secret, Table, Tag, TextField, ui, useForm, useToast } from "../ui/kit";
 import { Card, Page } from "../ui/work";
 import { useFresh, useStaff } from "./session";
 import s from "./desk.module.css";
@@ -34,7 +34,7 @@ function Editor({ saved }: { saved: PaymentSettings }) {
         <Card title="Razorpay" actions={saved.razorpay_key_id ? <Tag tone={saved.razorpay ? "ok" : "plain"}>{saved.razorpay ? "On" : "Off"}</Tag> : <Tag tone="wait">Not connected</Tag>}>
           <Check label="Take UPI, cards and net banking" checked={on.razorpay} onChange={(e) => flip("razorpay", e.target.checked)} />
           {saved.razorpay_key_id && !typing && <div className={ui.row}><span>Key <b>{saved.razorpay_key_id}</b></span>{write && <Button onClick={() => setTyping(true)}>Change keys</Button>}</div>}
-          {typing && <><TextField label="Key ID" autoComplete="off" {...keys.bind("key_id")} /><TextField label="Key secret" type="password" autoComplete="off" hint="We encrypt it and never show it again." {...keys.bind("secret")} /><TextField label="Webhook secret" type="password" autoComplete="off" hint="Choose one yourself, then type the same one at Razorpay." {...keys.bind("hook_secret")} />{saved.razorpay_key_id && <div><Button look="quiet" onClick={() => { setTyping(false); keys.reset(blank); }}>Keep the saved keys</Button></div>}</>}
+          {typing && <><TextField label="Key ID" autoComplete="off" {...keys.bind("key_id")} /><PasswordField label="Key secret" autoComplete="off" hint="We encrypt it and never show it again." {...keys.bind("secret")} /><PasswordField label="Webhook secret" autoComplete="off" hint="Choose one yourself, then type the same one at Razorpay." {...keys.bind("hook_secret")} />{saved.razorpay_key_id && <div><Button look="quiet" onClick={() => { setTyping(false); keys.reset(blank); }}>Keep the saved keys</Button></div>}</>}
           {missing && <Note tone="wait">Razorpay needs keys first. <Button look="quiet" onClick={() => setTyping(true)}>Type the keys</Button></Note>}
           <div><p className={ui.label}>Razorpay sends its messages here</p><Secret label="Webhook address for Razorpay" value={window.location.origin + saved.razorpay_hook_path} /><p className="small soft">Paste it at Razorpay under Webhooks.</p></div>
         </Card>

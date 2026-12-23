@@ -10,7 +10,7 @@ export interface Bar { label: string; long?: string; value: Money; note?: string
 export function niceTop(max: number): number {
   if (max <= 0) return 1;
   const power = 10 ** Math.floor(Math.log10(max));
-  return ([1, 2, 2.5, 5, 10].find((m) => m * power >= max) ?? 10) * power;
+  return ([1, 2, 3, 4, 5, 6, 8, 10].find((m) => m * power >= max) ?? 10) * power;
 }
 /** ₹1.2 L and ₹3.4 Cr, as shop owners say it. */
 export function compact(money: Money): string {

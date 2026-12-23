@@ -19,7 +19,7 @@ The code is a modular monolith. Each module is a crate under `crates/`, and most
 | `lynerrum-kernel` | | Money, quantities, ids |
 | `lynerrum-db` | `directory`, `platform` | Connections, tenant transactions, idempotency, migrations, schema audit |
 | `lynerrum-vault` | | Encryption, keyed hashes and signing keys for each tenant |
-| `lynerrum-net` | | Outgoing requests to addresses that others supplied |
+| `lynerrum-net` | | Outgoing requests: webhooks, the payment provider and Google. Addresses that others supplied are checked |
 | `lynerrum-identity` | `identity` | Staff, customers, sessions, sign-in codes, mail queue, privacy data |
 | `lynerrum-catalog` | `catalog` | Products, variants, categories, pictures, search |
 | `lynerrum-stock` | `stock` | Locations, stock, holds |
@@ -38,7 +38,7 @@ A module's tables are named only in its own crate; others call its Rust function
 
 Outside the crates:
 
-- `web/`: four React applications, served as static files: Store (`/`), Desk (`/desk`), Trade (`/trade-desk`) and the operator's Console (`/operator`).
+- `web/`: four React applications, served as static files: Store (`/`), Desk (`/desk`), Trade (`/trade-desk`) and the operator's Console (`/operator`). A build may also hold a landing page about Lynerrum (`welcome.html`), served only at `/` and `/welcome` of the console's host.
 - `elements/`: web elements for product, price and cart on another site.
 - `clients/ts/`: a typed client. `src/contract.ts` describes every route and shape.
 - `design/`, `deploy/`, `examples/`, `perf/`, `scripts/`.

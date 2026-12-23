@@ -6,16 +6,17 @@ import type { ListState } from "../lib/api";
 import { format, parse, plain, symbolOf } from "../lib/money";
 import { explain, reference } from "../lib/problem";
 import { snap, snapReason } from "../lib/quantity";
+import { cx } from "./cx";
 import { Icon, type IconName } from "./icons";
+import { Drawing, type Scene } from "./mark";
 import s from "./ui.module.css";
 
-export { s as ui };
-export const cx = (...names: (string | false | null | undefined)[]): string => names.filter(Boolean).join(" ");
+export { cx, s as ui };
 
 type Look = "primary" | "danger" | "quiet" | "icon";
 export function Button({ look, busy, wide, className, children, disabled, type = "button", ...rest }: ComponentProps<"button"> & { look?: Look; busy?: boolean; wide?: boolean }) {
   return <button type={type} className={cx(s.btn, look && s[look], busy && s.busy, wide && s.wide, className)} disabled={disabled} aria-disabled={busy || undefined} aria-busy={busy || undefined} {...rest}
-    onClick={busy ? (e) => e.preventDefault() : rest.onClick}>{children}</button>;
+    onClick={busy ? (e) => e.preventDefault() : rest.onClick}>{busy && <i className={s.spin} aria-hidden="true" />}{children}</button>;
 }
 export function ButtonLink({ look, wide, className, ...rest }: LinkProps & { look?: Look; wide?: boolean }) {
   return <Link className={cx(s.btn, look && s[look], wide && s.wide, className)} {...rest} />;
@@ -40,7 +41,33 @@ const pick = <T extends Extra>({ label, hint, error, optional, hideLabel, ...res
 
 export function TextField(props: Extra & ComponentProps<"input">) {
   const auto = useId(), { extra, rest } = pick(props), id = rest.id ?? auto;
-  return <Shell id={id} {...extra}><input type="text" {...rest} id={id} required={!extra.optional && rest.required !== false} className={cx(s.input, rest.className)} {...describe(id, extra)} /></Shell>;
+  const input = <input type="text" {...rest} id={id} required={!extra.optional && rest.required !== false} className={cx(s.input, rest.className)} {...describe(id, extra)} />;
+  return <Shell id={id} {...extra}>{rest.type === "search" ? <div className={s.within}><Icon name="search" size={18} />{input}</div> : input}</Shell>;
+}
+/** How good a new password is, in words. The server has the last word. */
+export function passwordWords(text: string): { level: 0 | 1 | 2 | 3; words: string } {
+  const missing = 12 - text.length;
+  if (missing > 0) return { level: 1, words: `${missing} more ${missing === 1 ? "letter" : "letters"} to go.` };
+  if (new Set(text.toLowerCase()).size < 6) return { level: 1, words: "Easy to guess. Use more different letters." };
+  return text.length < 18 ? { level: 2, words: "Good. A longer sentence is stronger still." } : { level: 3, words: "Strong." };
+}
+/** With `strength`, for a new password: says how good it is while it is typed. */
+export function PasswordField({ strength, ...props }: Extra & Omit<ComponentProps<"input">, "type"> & { strength?: boolean }) {
+  const auto = useId(), { extra, rest } = pick(props), id = rest.id ?? auto, [seen, setSeen] = useState(false), typed = String(rest.value ?? "");
+  const { level, words } = passwordWords(typed);
+  return (
+    <Shell id={id} {...extra}>
+      <div className={s.after}><input {...rest} type={seen ? "text" : "password"} id={id} required spellCheck={false} autoCapitalize="off" className={cx(s.input, rest.className)} {...describe(id, extra)} />
+        <button type="button" aria-pressed={seen} aria-label="Show what you typed" title={seen ? "Hide" : "Show"} onClick={() => setSeen((x) => !x)}><Icon name={seen ? "hidden" : "eye"} size={18} /></button></div>
+      {strength && <p className={s.strength} role="status" data-level={typed ? level : 0}><span aria-hidden="true"><i /><i /><i /></span>{typed && words}</p>}
+    </Shell>
+  );
+}
+/** One input for the whole code, so that paste and the phone's own suggestion work. `recovery` also takes a longer recovery code. */
+export function CodeField({ recovery, ...props }: Extra & ComponentProps<"input"> & { recovery?: boolean }) {
+  const auto = useId(), { extra, rest } = pick(props), id = rest.id ?? auto;
+  return <Shell id={id} {...extra}><input type="text" {...rest} id={id} required inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" autoCapitalize="off" spellCheck={false} maxLength={recovery ? 24 : 12} className={cx(s.input, s.code)} {...describe(id, extra)}
+    onChange={(e) => { const text = e.target.value.replace(/\s/g, ""); e.target.value = recovery ? text : text.replace(/\D/g, "").slice(0, 6); rest.onChange?.(e); }} /></Shell>;
 }
 export function TextArea(props: Extra & ComponentProps<"textarea">) {
   const auto = useId(), { extra, rest } = pick(props), id = rest.id ?? auto;
@@ -64,6 +91,16 @@ export function MoneyField({ value, currency, onAmount, ...props }: Omit<Extra &
 }
 export function Check({ label, hint, ...rest }: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; hint?: ReactNode }) {
   return <label className={s.check}><input type="checkbox" {...rest} /><span>{label}</span>{hint && <small>{hint}</small>}</label>;
+}
+
+/** For something that is on or off by itself. A tick is for a form that is sent later. */
+export function Switch({ label, hint, ...rest }: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; hint?: ReactNode }) {
+  return <label className={cx(s.check, s.switch)}><input type="checkbox" role="switch" {...rest} /><span>{label}</span>{hint && <small>{hint}</small>}</label>;
+}
+/** A few short choices side by side, one of them taken. */
+export function Choices<V extends string>({ legend, value, options, onChange }: { legend: string; value: V; options: readonly (readonly [V, ReactNode])[]; onChange: (value: V) => void }) {
+  const name = useId();
+  return <fieldset className={s.choices}><legend>{legend}</legend><div>{options.map(([v, label]) => <label key={v}><input type="radio" name={name} checked={v === value} onChange={() => onChange(v)} />{label}</label>)}</div></fieldset>;
 }
 
 export interface Form<T> {
@@ -127,8 +164,8 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
   const id = reference(error);
   return <Note tone="bad" action={retry && <Button onClick={retry}>Try again</Button>}>{explain(error)}{id && <span className="small soft"> Reference: {id}</span>}</Note>;
 }
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
-  return <div className={s.empty}><h2>{title}</h2>{children && <p className="soft">{children}</p>}{action}</div>;
+export function Empty({ title, children, action, of = "page" }: { title: string; children?: ReactNode; action?: ReactNode; of?: Scene }) {
+  return <div className={s.empty}><Drawing of={of} /><div><h2>{title}</h2>{children && <p className="soft">{children}</p>}{action}</div></div>;
 }
 export const Bone = ({ w = "100%", h = "1rem" }: { w?: string; h?: string }) => <span className={s.bone} style={{ width: w, height: h }} />;
 export function Bones({ rows = 6 }: { rows?: number }) {
@@ -141,13 +178,13 @@ export function Load<T>({ of, children, bones, gone }: { of: { data?: T | undefi
   return <>{gone?.(of.error) ?? <Failure error={of.error} retry={() => void of.refetch()} />}</>;
 }
 
-export interface Column<T> { head: string; cell: (row: T) => ReactNode; right?: boolean; hideHead?: boolean }
+export interface Column<T> { /** Left out between a phone and a wide window. Only for what the page of the row also shows. */ lesser?: boolean; head: string; cell: (row: T) => ReactNode; right?: boolean; hideHead?: boolean }
 export function Table<T>({ rows, columns, label, id }: { rows: readonly T[]; columns: Column<T>[]; label: string; id: (row: T, index: number) => string | number }) {
   return (
     <div className={s.frame} role="region" aria-label={label} tabIndex={0}>
       <table className={s.table}>
-        <thead><tr>{columns.map((c) => <th key={c.head} scope="col" className={c.right ? s.right : undefined}>{c.hideHead ? <span className="sr">{c.head}</span> : c.head}</th>)}</tr></thead>
-        <tbody>{rows.map((row, i) => <tr key={id(row, i)}>{columns.map((c) => <td key={c.head} className={c.right ? s.right : undefined}>{c.cell(row)}</td>)}</tr>)}</tbody>
+        <thead><tr>{columns.map((c) => <th key={c.head} scope="col" className={cx(c.right && s.right, c.lesser && s.lesser)}>{c.hideHead ? <span className="sr">{c.head}</span> : c.head}</th>)}</tr></thead>
+        <tbody>{rows.map((row, i) => <tr key={id(row, i)}>{columns.map((c) => <td key={c.head} className={cx(c.right && s.right, c.lesser && s.lesser)}>{c.cell(row)}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -156,8 +193,8 @@ export function Table<T>({ rows, columns, label, id }: { rows: readonly T[]; col
 export function ListTable<T>({ list, empty, ...rest }: { list: ListState<T>; empty: ReactNode; columns: Column<T>[]; label: string; id: (row: T, index: number) => string | number }) {
   if (list.loading) return <div className={s.panel}><Bones rows={8} /></div>;
   if (list.error) return <Failure error={list.error} retry={list.retry} />;
-  if (!list.items.length) return <div className={s.panel}>{empty}</div>;
-  return <div className={cx(s.stack, s.tight)}><Table rows={list.items} {...rest} /><More list={list} /></div>;
+  if (!list.items.length) return <div className={cx(s.panel, s.none)}>{empty}</div>;
+  return <div className={cx(s.stack, s.tight)}><Table rows={list.items} {...rest} />{list.more && <div className={s.row}><More list={list} /><span className="small soft num">{list.items.length} shown</span></div>}</div>;
 }
 export const More = ({ list }: { list: Pick<ListState<unknown>, "more" | "loadingMore"> }) => list.more && <Button busy={list.loadingMore} onClick={list.more}>Show more</Button>;
 
@@ -207,7 +244,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
     setItems((old) => [...old.slice(-2), { id, text }]);
     setTimeout(() => setItems((old) => old.filter((t) => t.id !== id)), 6000);
   }, []);
-  return <Toasts value={say}>{children}<div className={s.toasts} role="status" data-noprint>{items.map((t) => <div key={t.id} className={s.toast}>{t.text}</div>)}</div></Toasts>;
+  return <Toasts value={say}>{children}<div className={s.toasts} role="status" data-noprint>{items.map((t) => <div key={t.id} className={s.toast}><Icon name="check" size={18} />{t.text}</div>)}</div></Toasts>;
 }
 
 export function Picture({ media, sizes, eager }: { media: Media | null | undefined; sizes?: string; eager?: boolean }) {

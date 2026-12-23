@@ -554,6 +554,17 @@ pub async fn export(
         .into_iter()
         .map(|since| json!({ "linked_at": at(since) }))
         .collect();
+    let google: Vec<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT created_at FROM identity.google_customer WHERE tenant_id = $1 AND customer_id = $2",
+    )
+    .bind(tenant)
+    .bind(id.0)
+    .fetch_all(tx.conn())
+    .await?;
+    let google: Vec<Value> = google
+        .into_iter()
+        .map(|since| json!({ "linked_at": at(since) }))
+        .collect();
     let addresses: Vec<Value> = addresses(tx, vault, id)
         .await?
         .into_iter()
@@ -576,6 +587,7 @@ pub async fn export(
         "marketing_consent_history": consents,
         "sessions": sessions,
         "host_accounts": hosts,
+        "google_accounts": google,
     }))
 }
 
@@ -598,6 +610,7 @@ pub async fn erase(tx: &mut TenantTx, vault: &Vault, id: CustomerId) -> Result<(
     for sql in [
         "DELETE FROM identity.customer_session WHERE tenant_id = $1 AND customer_id = $2",
         "DELETE FROM identity.host_user WHERE tenant_id = $1 AND customer_id = $2",
+        "DELETE FROM identity.google_customer WHERE tenant_id = $1 AND customer_id = $2",
         "DELETE FROM identity.address WHERE tenant_id = $1 AND customer_id = $2",
         "DELETE FROM identity.consent WHERE tenant_id = $1 AND customer_id = $2",
         "DELETE FROM identity.customer WHERE tenant_id = $1 AND customer_id = $2",
@@ -610,6 +623,7 @@ pub async fn erase(tx: &mut TenantTx, vault: &Vault, id: CustomerId) -> Result<(
     }
     for sql in [
         "DELETE FROM identity.customer_code WHERE tenant_id = $1 AND email_index = $2",
+        "DELETE FROM identity.google_flow WHERE tenant_id = $1 AND email_index = $2",
         "DELETE FROM identity.mail WHERE tenant_id = $1 AND recipient_index = $2",
     ] {
         sqlx::query(sql)
@@ -632,6 +646,7 @@ pub async fn sweep(tx: &mut TenantTx) -> Result<u64, IdentityError> {
         "DELETE FROM identity.customer_session WHERE tenant_id = $1 AND expires_at <= now()",
         "DELETE FROM identity.customer_code WHERE tenant_id = $1 AND expires_at <= now()",
         "DELETE FROM identity.host_token WHERE tenant_id = $1 AND expires_at <= now()",
+        "DELETE FROM identity.google_flow WHERE tenant_id = $1 AND expires_at <= now()",
         "DELETE FROM identity.invite WHERE tenant_id = $1 AND expires_at <= now()",
     ] {
         let done = sqlx::query(sql).bind(tenant).execute(tx.conn()).await?;

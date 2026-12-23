@@ -334,6 +334,39 @@ async fn audit_reports_a_role_that_can_reach_the_directory() {
     );
 }
 
+/// The role that makes backups reads everything and nothing else. Everything here is
+/// rolled back, because roles belong to all databases of the server.
+#[tokio::test]
+async fn audit_lets_the_backup_role_read_and_nothing_more() {
+    let t = test_support::fresh().await;
+    let mut admin = PgConnection::connect(&t.admin_url).await.unwrap();
+    let mut tx = admin.begin().await.unwrap();
+    sqlx::raw_sql(include_str!("../../../deploy/postgres/backup-role.sql"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(audit(&mut tx).await.unwrap(), Vec::<String>::new());
+
+    sqlx::raw_sql(
+        "GRANT UPDATE ON directory.tenant TO lynerrum_backup;
+         GRANT DELETE ON directory.api_key TO lynerrum_backup;
+         CREATE ROLE another_reader LOGIN;
+         GRANT SELECT ON directory.domain TO another_reader;",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        audit(&mut tx).await.unwrap(),
+        [
+            "directory.api_key: role lynerrum_backup can reach it",
+            "directory.domain: role another_reader can reach it",
+            "directory.tenant: role lynerrum_backup can reach it",
+        ]
+    );
+    tx.rollback().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_key_is_useless_at_another_shops_address() {
     let t = test_support::fresh().await;

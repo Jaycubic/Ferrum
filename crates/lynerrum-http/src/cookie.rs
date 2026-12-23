@@ -3,7 +3,7 @@
 use axum::http::header::COOKIE;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue};
-use lynerrum_identity::{Token, customer, host, staff};
+use lynerrum_identity::{Token, customer, google, host, staff};
 
 use crate::edge::CrossSite;
 use crate::problem::Problem;
@@ -64,6 +64,23 @@ pub const OPERATOR: SessionCookie = SessionCookie {
     same_site: "Strict",
     framed: false,
     seconds: lynerrum_tenancy::operator::SESSION_HOURS * 3_600,
+};
+
+/// Bind a sign-in with Google to the browser that began it, one kind for each audience.
+/// Our own page sends them after the return, so they can be `Strict`.
+pub const GOOGLE_SHOPPER: SessionCookie = SessionCookie {
+    secure: "__Host-lynerrum_google",
+    plain: "lynerrum_google",
+    same_site: "Strict",
+    framed: false,
+    seconds: google::FLOW_SECONDS,
+};
+pub const GOOGLE_STAFF: SessionCookie = SessionCookie {
+    secure: "__Host-lynerrum_desk_google",
+    plain: "lynerrum_desk_google",
+    same_site: "Strict",
+    framed: false,
+    seconds: google::FLOW_SECONDS,
 };
 
 impl SessionCookie {

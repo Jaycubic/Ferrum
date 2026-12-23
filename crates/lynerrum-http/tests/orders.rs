@@ -4,6 +4,8 @@
 
 #[path = "../../lynerrum-payments/tests/fake/mod.rs"]
 mod fake;
+#[path = "google/issuer.rs"]
+mod issuer;
 #[path = "orders/reports.rs"]
 mod reports;
 #[path = "orders/rules.rs"]
@@ -20,7 +22,7 @@ use fake::{Fake, payment_event};
 use lynerrum_db::test_support::{self, TestDb};
 use lynerrum_db::{TenantScope, TenantTx};
 use lynerrum_http::{AppState, PERMISSIONS, Settings, WebFiles, router};
-use lynerrum_identity::{Email, NewPassword, customer, staff};
+use lynerrum_identity::{Email, NewPassword, customer, mail, staff};
 use lynerrum_vault::Vault;
 use serde_json::{Value, json};
 use sqlx::Connection as _;
@@ -339,6 +341,28 @@ impl Shop {
             .unwrap();
         tx.commit().await.unwrap();
         format!("__Host-lynerrum_customer={}", token.as_str())
+    }
+
+    /// Signs in with a code from the mail, in a browser that has this cookie.
+    async fn code_cookie(&self, browser: &str, email: &str) -> String {
+        let ask = json!({ "email": email });
+        let asked = self
+            .visit(browser, "POST", "/shop/session/code", &ask)
+            .await;
+        assert_eq!(asked.status, StatusCode::NO_CONTENT, "{}", asked.body);
+        let mut tx = self.t.worker.tenant_tx(&self.a, "test").await.unwrap();
+        let mut code = String::new();
+        while let Some(mail) = mail::next(&mut tx, &self.vault).await.unwrap() {
+            mail::sent(&mut tx, mail.id).await.unwrap();
+            if mail.to == email {
+                code = mail.subject.split(' ').next().unwrap().to_owned();
+            }
+        }
+        tx.commit().await.unwrap();
+        let body = json!({ "email": email, "code": code });
+        let reply = self.visit(browser, "POST", "/shop/session", &body).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        reply.cookie()
     }
 
     /// A user of a host that sends this address without checking it, as a cookie.
@@ -1177,6 +1201,151 @@ async fn a_claimed_address_brings_no_orders() {
     let asha = shop.customer_cookie("asha@example.test").await;
     let theirs = see(&asha, "/shop/me/orders").await;
     assert_eq!(theirs["items"][0]["id"], placed["id"]);
+}
+
+/// A shop whose pages are on another website: mails must lead there.
+#[tokio::test]
+async fn links_in_mails_lead_to_the_shops_public_address() {
+    const SETTING: &str = "/v1/settings/public-address";
+    const SITE: &str = "https://www.host.test/shop";
+    let shop = Shop::new(5).await;
+    let mailed = async || {
+        let mut tx = shop.t.worker.tenant_tx(&shop.a, "test").await.unwrap();
+        let mut all = String::new();
+        while let Some(mail) = mail::next(&mut tx, &shop.vault).await.unwrap() {
+            mail::sent(&mut tx, mail.id).await.unwrap();
+            all.push_str(&mail.text);
+        }
+        tx.commit().await.unwrap();
+        all
+    };
+    let begins = |base: &str, order: &Value| {
+        let text = |name: &str| order[name].as_str().unwrap().to_owned();
+        format!(
+            " {base}/orders/{}?token={}\n",
+            text("number"),
+            text("token")
+        )
+    };
+    let none = shop.staff("GET", SETTING, &Value::Null).await.ok();
+    assert_eq!(none, json!({ "address": null }));
+    let first = shop.order("cod").await["order"].clone();
+    let own = begins("https://a.example.test", &first);
+    assert!(mailed().await.contains(&own));
+
+    for bad in [
+        "http://www.host.test/shop",
+        "https://u:p@www.host.test",
+        "https://a.test/?b",
+    ] {
+        let body = json!({ "address": bad });
+        shop.staff("PUT", SETTING, &body)
+            .await
+            .is(422, "invalid_body");
+    }
+    let wanted = json!({ "address": SITE });
+    assert_eq!(shop.staff("PUT", SETTING, &wanted).await.ok(), wanted);
+    assert_eq!(shop.staff("GET", SETTING, &Value::Null).await.ok(), wanted);
+    let changes = "SELECT count(*) FROM journal.event WHERE kind = 'settings.changed'
+                   AND data::text LIKE '%public_address%'";
+    assert_eq!(shop.count(changes).await, 1);
+    let second = shop.order("cod").await["order"].clone();
+    assert!(mailed().await.contains(&begins(SITE, &second)));
+    // Also about an order from before.
+    shop.send("POST", &link(&first, "/cancel"), &[], &Value::Null)
+        .await
+        .ok();
+    let text = mailed().await;
+    assert!(text.contains(&begins(SITE, &first)), "{text}");
+
+    // Another shop has none of it, and without it all is as before.
+    let other = shop.neighbour().await;
+    assert_eq!(other.staff("GET", SETTING, &Value::Null).await.ok(), none);
+    let nothing = json!({ "address": null });
+    shop.staff("PUT", SETTING, &nothing).await.ok();
+    let third = shop.order("cod").await["order"].clone();
+    let own = begins("https://a.example.test", &third);
+    assert!(mailed().await.contains(&own));
+}
+
+/// Whoever fills a cart first and signs in then loses nothing: the cart becomes the
+/// account's, or joins the one that the account already has.
+#[tokio::test]
+async fn a_cart_survives_signing_in_with_a_code() {
+    let shop = Shop::new(5).await;
+    let email = "asha@example.test";
+    let see = async |cookies: &str| {
+        let reply = shop.visit(cookies, "GET", "/shop/cart", &Value::Null).await;
+        reply.ok()["lines"].clone()
+    };
+    let visitor = shop.cart(2).await;
+    let asha = shop.code_cookie(&visitor, email).await;
+    let lines = see(&format!("{asha}; {visitor}")).await;
+    assert_eq!(lines[0]["quantity"], 2);
+    // From now on it belongs to the account, on every device, and not to the browser.
+    assert_eq!(see(&asha).await[0]["quantity"], 2);
+    assert_eq!(see(&visitor).await, json!([]));
+
+    // Another device with a cart of its own: one more of the same, and a second product.
+    let other = shop.cart(1).await;
+    let path = format!("/shop/cart/lines/{}", shop.variants[1]);
+    let more = json!({ "quantity": 3 });
+    shop.visit(&other, "PUT", &path, &more).await.ok();
+    let asha = shop.code_cookie(&other, email).await;
+    see(&format!("{asha}; {other}")).await;
+    let lines = see(&asha).await;
+    let quantity = |variant: &str| {
+        let all = lines.as_array().unwrap().iter();
+        let line = all.clone().find(|line| line["variant_id"] == variant);
+        line.unwrap()["quantity"].as_i64().unwrap()
+    };
+    assert_eq!(lines.as_array().unwrap().len(), 2);
+    assert_eq!(quantity(&shop.variants[0]), 3);
+    assert_eq!(quantity(&shop.variants[1]), 3);
+}
+
+#[tokio::test]
+async fn a_cart_survives_signing_in_with_google() {
+    let issuer = issuer::Issuer::start().await;
+    let mut shop = Shop::new(5).await;
+    let settings = Settings {
+        google: issuer.google.clone(),
+        ..Settings::default()
+    };
+    shop.app = router(AppState::new(
+        shop.t.db.clone(),
+        shop.vault.clone(),
+        settings,
+    ));
+    let setting = json!({
+        "enabled": true, "client_id": issuer::CLIENT_ID,
+        "client_secret": issuer::CLIENT_SECRET,
+    });
+    let path = "/v1/settings/google-sign-in";
+    shop.staff("PUT", path, &setting).await.ok();
+
+    let asha = issuer::person("sub-1", "asha@example.test");
+    // The second time, the account has a cart already.
+    for total in [2, 4] {
+        let visitor = shop.cart(2).await;
+        let start = json!({ "return_to": "/cart" });
+        let begun = shop
+            .visit(&visitor, "POST", "/shop/session/google/start", &start)
+            .await;
+        let browser = format!("{visitor}; {}", begun.cookie());
+        let body = issuer.agree(begun.ok()["url"].as_str().unwrap(), &asha);
+        let done = shop
+            .visit(&browser, "POST", "/shop/session/google", &body)
+            .await;
+        let customer = done.cookie();
+        assert_eq!(done.ok()["return_to"], "/cart");
+        for cookies in [format!("{customer}; {visitor}"), customer] {
+            let cart = shop
+                .visit(&cookies, "GET", "/shop/cart", &Value::Null)
+                .await;
+            assert_eq!(cart.ok()["lines"][0]["quantity"], total);
+        }
+    }
 }
 
 /// Another site shows the cart with a token of this shop. Only the cart's cookie

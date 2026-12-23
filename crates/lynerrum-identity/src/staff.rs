@@ -304,6 +304,41 @@ pub async fn open_session(
     insert_session(tx, &keys, checked.id).await
 }
 
+/// The same for somebody whom Google vouches for, in place of the password. They must have
+/// chosen a password before. The session is not fresh.
+pub(crate) async fn open_google_session(
+    tx: &mut TenantTx,
+    vault: &Vault,
+    id: StaffId,
+    code: Option<&str>,
+    old: Option<&Token>,
+) -> Result<Token, IdentityError> {
+    let tenant = tx.tenant();
+    let keys = vault.tenant(tenant);
+    let sealed_password: Option<Vec<u8>> = sqlx::query_scalar(
+        "SELECT sealed_password FROM identity.staff
+         WHERE tenant_id = $1 AND staff_id = $2 AND active AND sealed_password IS NOT NULL",
+    )
+    .bind(tenant.0)
+    .bind(id.0)
+    .fetch_optional(tx.conn())
+    .await?;
+    let checked = Checked {
+        id,
+        sealed_password: sealed_password.ok_or(IdentityError::WrongSignIn)?,
+    };
+    let token = open_session(tx, vault, &checked, code, old).await?;
+    sqlx::query(
+        "UPDATE identity.staff_session SET fresh_until = now()
+         WHERE tenant_id = $1 AND token_hash = $2",
+    )
+    .bind(tenant.0)
+    .bind(token.hash(&keys, SESSION)?)
+    .execute(tx.conn())
+    .await?;
+    Ok(token)
+}
+
 async fn insert_session(
     tx: &mut TenantTx,
     vault: &TenantVault,
@@ -810,6 +845,12 @@ pub async fn accept(
         forget_recovery_codes(tx, id).await?;
     }
     store_password(tx, &keys, id, password).await?;
+    // Somebody else may hold the address now, so Google's word is asked for anew.
+    sqlx::query("DELETE FROM identity.google_staff WHERE tenant_id = $1 AND staff_id = $2")
+        .bind(tenant.0)
+        .bind(id.0)
+        .execute(tx.conn())
+        .await?;
     close_all(tx, id).await?;
     if get(tx, vault, id).await?.two_factor {
         return Ok((id, None));

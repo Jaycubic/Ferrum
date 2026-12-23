@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Fails when a shopper's first load, or the lack of a mock, breaks its promise.
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
 const dist = new URL("../dist/", import.meta.url);
 const file = (path) => readFileSync(new URL(path.replace(/^\//, ""), dist));
-const budgets = { "index.html": 130, "desk.html": 190, "trade-desk.html": 150, "operator.html": 150 };
+const budgets = { "index.html": 130, "desk.html": 190, "trade-desk.html": 150, "operator.html": 150, ...(existsSync(new URL("welcome.html", dist)) ? { "welcome.html": 130 } : {}) };
 let failed = false;
 for (const [html, limit] of Object.entries(budgets)) {
   const page = file(html).toString();

@@ -34,8 +34,8 @@ export function Orders() {
         columns={[
           { head: "Order", cell: (o) => <Link to={`/orders/${o.id}`}>{o.number}</Link> },
           { head: "Customer", cell: (o) => <>{buyerOf(o)}{o.organisation && <> <Tag>Trade</Tag></>}</> },
-          { head: "Placed", cell: (o) => moment(o.placed_at) }, { head: "Items", right: true, cell: (o) => o.lines.reduce((n, l) => n + l.quantity, 0) },
-          { head: "State", cell: (o) => <Tag tone={ORDER[o.state][0]}>{ORDER[o.state][1]}</Tag> }, { head: "Payment", cell: (o) => <Tag tone={PAYMENT[o.payment_state][0]}>{PAYMENT[o.payment_state][1]}</Tag> }, { head: "Ships to", cell: (o) => o.shipping.city }, { head: "Total", right: true, cell: (o) => <Amount of={o.total} /> },
+          { head: "Placed", cell: (o) => moment(o.placed_at) }, { head: "Items", lesser: true, right: true, cell: (o) => o.lines.reduce((n, l) => n + l.quantity, 0) },
+          { head: "State", cell: (o) => <Tag tone={ORDER[o.state][0]}>{ORDER[o.state][1]}</Tag> }, { head: "Payment", cell: (o) => <Tag tone={PAYMENT[o.payment_state][0]}>{PAYMENT[o.payment_state][1]}</Tag> }, { head: "Ships to", lesser: true, cell: (o) => o.shipping.city }, { head: "Total", right: true, cell: (o) => <Amount of={o.total} /> },
         ]} />
     </Page>
   );

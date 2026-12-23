@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use lynerrum_db::test_support::{self, TestDb};
 use serde_json::{Value, json};
+use sqlx::{Connection as _, PgConnection};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
@@ -110,6 +111,18 @@ async fn migrate_can_be_repeated_and_fails_on_a_leaky_table() {
     let refused = owner(&t, &["migrate"]).await;
     assert!(!refused.status.success());
     assert!(errors(&refused).contains("platform.leak"));
+}
+
+/// The install guide makes the role for backups before the first `migrate`.
+#[tokio::test]
+async fn migrate_accepts_the_role_that_makes_backups() {
+    let t = test_support::fresh().await;
+    let mut admin = PgConnection::connect(&t.admin_url).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../deploy/postgres/backup-role.sql"))
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    line(&owner(&t, &["migrate"]).await);
 }
 
 #[tokio::test]

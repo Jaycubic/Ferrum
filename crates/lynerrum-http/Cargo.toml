@@ -43,6 +43,7 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+lynerrum-identity = { workspace = true, features = ["test-support"] }
 lynerrum-db = { workspace = true, features = ["test-support"] }
 image.workspace = true
 sqlx.workspace = true

@@ -17,7 +17,7 @@ export default function CartPage() {
   const cart = useCart();
   return (
     <main className={s.wrap}><h1 className={s.pagehead}>Cart</h1>
-      <Load of={cart}>{(c) => c.lines.length ? <Full cart={c} /> : <Empty title="Your cart is empty" action={<ButtonLink look="primary" to="/search">See all products</ButtonLink>}>Prices and stock are checked again when you add something.</Empty>}</Load>
+      <Load of={cart}>{(c) => c.lines.length ? <Full cart={c} /> : <div className={ui.panel}><Empty title="Your cart is empty" action={<ButtonLink look="primary" to="/search">See all products</ButtonLink>}>Prices and stock are checked again when you add something.</Empty></div>}</Load>
     </main>
   );
 }

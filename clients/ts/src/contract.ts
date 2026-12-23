@@ -153,6 +153,8 @@ export interface ShopInfo {
   legal: { business_name: string; address: string; gstin: string | null; support_email: string; support_phone: string; grievance_officer: string };
   payment_methods: PaymentMethod[];
   home: HomeSection[];
+  /** Ways to sign in besides the code by email. */
+  sign_in: { google: boolean };
 }
 export type HomeSection =
   | { type: "hero"; title: string; text: string; media: Media | null; link: string; link_label: string }
@@ -161,7 +163,7 @@ export type HomeSection =
   | { type: "text"; blocks: Block[] };
 // GET /shop/info   ShopInfo
 // GET /v1/settings/shop  settings:read, PUT /v1/settings/shop  settings:write, fresh sign-in
-//     ShopSettings = Omit<ShopInfo, "categories" | "theme_css" | "logo" | "home"> & { logo_id: Id | null, home: HomeSection with media_id for media,
+//     ShopSettings = Omit<ShopInfo, "categories" | "theme_css" | "logo" | "home" | "sign_in"> & { logo_id: Id | null, home: HomeSection with media_id for media,
 //         return_days?: number }   how long after delivery a buyer may ask for a return, 0 to 90, 7 unless set
 //     A shop nobody has set up answers with neutral defaults. Text that claims a discount, low stock or a
 //     fast delivery is refused with 422 `claim_without_evidence`: Lynerrum shows those itself, from data.
@@ -333,6 +335,10 @@ export interface Customer { id: Id; email: string; name: string; phone: string |
 // POST /shop/session/code    { email }          204 always (no Idempotency-Key)
 // POST /shop/session         { email, code }    Me, sets the cookie; 401 `wrong_code` (no Idempotency-Key)
 // DELETE /shop/session                          204
+// POST /shop/session/google/start { return_to }  -> { url } at Google, and an HttpOnly cookie for 10 minutes. 404 when the shop did not switch it on
+// POST /shop/session/google       { code, state, email_code? } -> { customer: Me, return_to }, and the cookie of the customer. Google comes back to /sign-in/google.
+//                                 409 `code_required`: a code was mailed to the address, send the same again with `email_code`; without it another code is mailed.
+//                                 401 `wrong_code`; 401 `google_sign_in`: begin again; 503 `google_unavailable`
 // GET  /shop/me   Me;  PUT /shop/me  { name, phone, marketing_consent } -> Me
 // GET  /shop/me/orders  Page<Order>;  GET /shop/me/addresses Address & {id}[];  PUT/DELETE /shop/me/addresses/{id}
 // GET  /shop/me/export  everything held about this person;  DELETE /shop/me  erases them
@@ -343,9 +349,18 @@ export interface Me { id: Id; email: string; name: string; phone: string | null;
 // ---------------------------------------------------------------- staff
 
 export interface Staff { id: Id; email: string; name: string; permissions: string[]; two_factor: boolean; active: boolean; last_seen_at: Time | null }
+/** The two addresses go into the shop's own client at Google. The secret goes in and never comes back. */
+export interface GoogleSignIn { enabled: boolean; client_id: string | null; secret_set: boolean; shop_redirect_uri: string; shop_redirect_uri_set: boolean; desk_redirect_uri: string }
+/** `client_secret` is left out to keep the saved one. `shop_redirect_uri` is only for a shop that another website stands in front of. */
+export interface GoogleSignInInput { enabled: boolean; client_id: string; client_secret?: string; shop_redirect_uri?: string | null }
 export interface StaffSession { staff: Staff; shop: { name: string }; fresh_until: Time | null }
 // Nothing under /v1/session or /v1/invites takes an Idempotency-Key: the answers set a cookie or hold a secret.
 // POST /v1/session          { email, password, code? }   StaffSession; 401 `wrong_credentials`, `code_required` when a code is needed, `wrong_code`
+// GET  /v1/session/options          { google }    for anyone, before the sign-in
+// POST /v1/session/google/start     { return_to } -> { url };  Google comes back to /desk/sign-in/google
+// POST /v1/session/google           { code, state, two_factor_code? } -> { session: StaffSession, return_to }; 401 `code_required` and `wrong_code` as above.
+//                           Only for staff who exist already, are active, and whose address Google has verified
+// GET, PUT /v1/settings/google-sign-in  settings:read, settings:write with a fresh sign-in   GoogleSignIn
 // POST /v1/session/fresh    { password, code? }          StaffSession: allows refunds, exports and changes to staff and keys for 10 minutes.
 //       Also asked for, with 403 `fresh_sign_in_required`: the shop's settings, uploading or switching an extension, the websites that
 //       may embed the shop, erasing a customer, changing a credit limit, and recording money that a business or a courier paid.

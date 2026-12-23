@@ -3,7 +3,7 @@
 import { at, del, get, post, put, unkeyed, upload } from "./client.ts";
 import type { Call, List } from "./client.ts";
 import type {
-  Category, CategoryInput, ComplianceCheck, Customer, DeliveryRules, Extension, FullReview, HomeSection, Id, Invoice, JournalEntry, JournalSeal, Location, Media, Member, Money, Order,
+  Category, CategoryInput, ComplianceCheck, Customer, DeliveryRules, Extension, FullReview, GoogleSignIn, GoogleSignInInput, HomeSection, Id, Invoice, JournalEntry, JournalSeal, Location, Media, Member, Money, Order,
   OrderState, Organisation, OrganisationPayment, Page, Payment, PaymentDifference, PaymentSettings, PaymentSettingsInput, PriceList, PriceRow, PriceTier, Product, ProductInput, Promotion, Quote, QuoteRequest,
   Return, ReviewReason, ShopInfo, Staff, StaffSession, StockRow, TaxClass, Time, Today, Webhook, WebhookDelivery,
 } from "./contract.ts";
@@ -11,7 +11,7 @@ import type {
 type Lines = { variant_id: Id; quantity: number }[];
 type HeroInput = Omit<Extract<HomeSection, { type: "hero" }>, "media"> & { media_id: Id | null };
 export type HomeInput = HeroInput | Exclude<HomeSection, { type: "hero" }>;
-export type ShopSettings = Omit<ShopInfo, "categories" | "theme_css" | "logo" | "home"> & { logo_id: Id | null; home: HomeInput[]; return_days?: number };
+export type ShopSettings = Omit<ShopInfo, "categories" | "theme_css" | "logo" | "home" | "sign_in"> & { logo_id: Id | null; home: HomeInput[]; return_days?: number };
 export type ReturnRow = Return & { order_id: Id; order_number: string };
 export interface StockLevel { variant_id: Id; location_id: Id; received: number; available: number; held: number; sold: number }
 export interface SalesReport { rows: { key: string; label: string; orders: number; units: number; total: Money }[]; total: Money }
@@ -29,6 +29,11 @@ export interface Takeout { id: Id; state: "waiting" | "running" | "ready" | "tak
 export type ExportName = "orders" | "customers" | "products" | "gst";
 
 export const signIn = (body: { email: string; password: string; code?: string }) => unkeyed(post<StaffSession>("/v1/session", body));
+export const signInOptions = () => get<{ google: boolean }>("/v1/session/options");
+export const startGoogle = (return_to: string) => unkeyed(post<{ url: string }>("/v1/session/google/start", { return_to }));
+export const signInWithGoogle = (body: { code: string; state: string; two_factor_code?: string }) => unkeyed(post<{ session: StaffSession; return_to: string }>("/v1/session/google", body));
+export const googleSignIn = () => get<GoogleSignIn>("/v1/settings/google-sign-in");
+export const saveGoogleSignIn = (body: GoogleSignInInput) => put<GoogleSignIn>("/v1/settings/google-sign-in", body);
 export const session = () => get<StaffSession>("/v1/session");
 export const signOut = () => del("/v1/session");
 export const freshSignIn = (body: { password: string; code?: string }) => unkeyed(post<StaffSession>("/v1/session/fresh", body));

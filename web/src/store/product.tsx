@@ -54,11 +54,14 @@ const weight = (g: number) => g < 1000 ? `${g} g` : `${Math.floor(g / 1000)}${g 
 const SellerName = () => { const { legal } = useShop(); return <Link to="/legal/seller">{legal.business_name}</Link>; };
 
 function Gallery({ media }: { media: ShopProduct["media"] }) {
-  const [at, setAt] = useState(0), now = media[at] ?? media[0] ?? null;
+  const [at, setAt] = useState(0), [large, setLarge] = useState(false), many = media.length > 1, now = media[at] ?? media[0] ?? null;
+  const step = (by: number) => setAt((i) => (i + by + media.length) % media.length);
+  const Turn = () => many && <><button type="button" className={s.turn} aria-label="Previous picture" onClick={() => step(-1)}><Icon name="left" /></button><button type="button" className={cx(s.turn, s.turnnext)} aria-label="Next picture" onClick={() => step(1)}><Icon name="right" /></button><span className={cx(s.count, "num")} role="status"><span className="sr">Picture </span>{at + 1} / {media.length}</span></>;
   return (
-    <div className={s.gallery}>
-      <div className={s.big}><Picture media={now} eager /></div>
-      {media.length > 1 && <ul className={s.thumbs}>{media.map((m, i) => <li key={m.id}><button type="button" aria-label={`Picture ${i + 1} of ${media.length}: ${m.alt}`} aria-pressed={i === at} onClick={() => setAt(i)}><img src={m.url} alt="" width={72} height={72} loading="lazy" /></button></li>)}</ul>}
+    <div className={cx(s.gallery, many && s.many)}>
+      {many && <ul className={s.thumbs}>{media.map((m, i) => <li key={m.id}><button type="button" aria-label={`Picture ${i + 1} of ${media.length}: ${m.alt}`} aria-pressed={i === at} onClick={() => setAt(i)}><img src={m.url} alt="" width={72} height={72} loading="lazy" /></button></li>)}</ul>}
+      <div className={s.big}><Picture media={now} eager />{now && <button type="button" className={s.enlarge} aria-label="See the picture larger" onClick={() => setLarge(true)}><span><Icon name="plus" size={16} />Larger</span></button>}{Turn()}</div>
+      <Dialog title={now?.alt ?? ""} open={large} onClose={() => setLarge(false)} wide><div className={s.large}><Picture media={now} eager />{Turn()}</div></Dialog>
     </div>
   );
 }
@@ -81,6 +84,8 @@ function Buy({ product, variant: v }: { product: ShopProduct; variant: ShopVaria
   const cart = useCart(), inCart = cart.data?.lines.find((l) => l.variant_id === v.id)?.quantity ?? 0, say = useToast();
   const add = useSetLine(() => say(`${product.title} is in your cart.`));
   const place = useGet(isPincode(pin) ? shop.delivery(pin) : null, { stale: 600_000 });
+  // Checkout arrives as a page of its own, so the address changes for real.
+  const now = useSetLine(() => window.location.assign("/checkout")), others = cart.data?.lines.filter((l) => l.variant_id !== v.id).length ?? 0;
   const left = v.stock.available - inCart, sold = v.stock.available < v.pack_size;
   const unit = unitAt(v.tiers, quantity) ?? v.price, goods = times(unit, quantity), promise = place.data;
   const freight = promise ? (promise.free_above && goods.amount >= promise.free_above.amount ? { ...promise.cost, amount: 0 } : promise.cost) : null;
@@ -94,18 +99,19 @@ function Buy({ product, variant: v }: { product: ShopProduct; variant: ShopVaria
         ...(promise && freight ? [{ label: `Delivery to ${promise.pincode}`, value: freight.amount ? <Amount of={freight} /> : "Free" }, { label: "You pay", value: <Amount of={{ ...goods, amount: goods.amount + freight.amount }} />, sum: true }] : []),
       ]}>{!promise && "Type your pincode below to add delivery to this."}</Proof>
       <Delivery pin={pin} onPin={setPin} promise={promise} error={place.error} busy={place.isFetching} />
-      <div>{sold ? <Tag tone="stop">Out of stock</Tag> : <Tag tone="ok">{v.stock.available < 10 ? `${v.stock.available} left` : "In stock"}</Tag>} <span className="small soft">Counted {ago(v.stock.counted_at)}</span></div>
+      <div>{sold ? <Tag tone="stop">Out of stock</Tag> : <Tag tone="ok">{v.stock.available < 10 ? `Only ${v.stock.available} left` : `${v.stock.available.toLocaleString("en-IN")} available`}</Tag>} <span className="small soft">Counted {ago(v.stock.counted_at)}</span></div>
       {!sold && left < v.pack_size ? <Note tone="wait">Your cart already holds all {inCart} that are left.</Note> : !sold && (
         <div className={cx(ui.stack, ui.tight)}>
-          <div className={ui.row}><Quantity value={quantity} pack={v.pack_size} min={v.pack_size} available={left} label={product.title} onChange={setQuantity} onReason={setWhy} />{v.pack_size > 1 && <span className="small soft">Sold in packs of {v.pack_size}</span>}</div>
+          <div className={cx(ui.row, ui.between)}><span className={ui.label}>Quantity{v.pack_size > 1 && <span className={ui.opt}>, in packs of {v.pack_size}</span>}</span><Quantity value={quantity} pack={v.pack_size} min={v.pack_size} available={left} label={product.title} onChange={setQuantity} onReason={setWhy} /></div>
           {why && <p className="small" role="status">{why}</p>}
           {next && next.min_quantity <= v.stock.available && <p className="small soft"><Amount of={next.unit} /> each from {next.min_quantity}</p>}
         </div>
       )}
-      <Failure error={add.error} />
-      <Button look="primary" wide busy={add.busy} disabled={sold || left < v.pack_size} onClick={() => void add.run(v.id, inCart + quantity)}>{sold ? "Out of stock" : "Add to cart"}</Button>
+      <Failure error={add.error ?? now.error} />
+      <Button look="primary" wide busy={add.busy} disabled={sold || left < v.pack_size} onClick={() => void add.run(v.id, inCart + quantity)}>{sold ? "Out of stock" : <><Icon name="cart" size={18} />Add to cart</>}</Button>
+      {!sold && left >= v.pack_size && <Button wide busy={now.busy} onClick={() => void now.run(v.id, inCart + quantity)}>Buy now</Button>}
       {inCart > 0 && <ButtonLink wide to="/cart">Go to cart, {inCart} inside</ButtonLink>}
-      <p className="small soft">You do not need an account to buy.</p>
+      <p className="small soft">{others > 0 ? `“Buy now” also takes the ${others === 1 ? "other product" : `${others} other products`} in your cart. ` : ""}You do not need an account to buy.</p>
     </aside>
   );
 }

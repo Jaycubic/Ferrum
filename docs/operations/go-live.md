@@ -12,6 +12,7 @@ Software can do part of this. The rest needs people, contracts and time: count i
 | Contract with a payment provider, and its check of your business | The provider needs your documents | Owner | |
 | Live gateway keys, entered by you, and one real payment and refund of a small amount | Keys for tests take no money, so tests prove nothing about these | Owner | |
 | Domain, mail address, and mail that arrives (SPF, DKIM, DMARC) | Sign-in codes come by mail. In the spam folder, nobody can sign in | Owner | |
+| If you offer sign-in with Google: [a client at Google](google-sign-in.md), published, with both return addresses | Google asks the owner of the business | Owner | |
 | Grievance officer and support telephone, with somebody who answers | Required in India, and shown on every shop | Owner | |
 | Somebody on call, and the [incident page](incident-response.md) filled in | | Owner | |
 | Five people who have never seen the shop buy something while you watch | | Owner | |

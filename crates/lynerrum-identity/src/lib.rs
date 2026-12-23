@@ -10,6 +10,7 @@
 
 mod contact;
 pub mod customer;
+pub mod google;
 pub mod host;
 pub mod mail;
 mod password;

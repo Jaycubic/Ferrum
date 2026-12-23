@@ -4,9 +4,10 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, PathRejection};
-use axum::extract::{Path, State};
+use axum::extract::{FromRequestParts, Path, State};
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, SET_COOKIE};
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use lynerrum_identity::staff::HashedPassword;
 use lynerrum_identity::{Email, NewPassword, Token};
@@ -124,7 +125,21 @@ pub async fn who_am_i(
     }))
 }
 
-/// Ends the session.
+/// The session cookie as a handler's argument. It may be missing or have ended.
+pub struct OperatorToken(Option<Token>);
+
+impl FromRequestParts<AppState> for OperatorToken {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(Self(cookie::OPERATOR.token(parts, state)))
+    }
+}
+
+/// Ends the session. It is no error if there is none.
 #[utoipa::path(delete, path = "/console/session", tag = "console",
     responses(
         (status = 204, description = "Signed out"),
@@ -134,11 +149,14 @@ pub async fn who_am_i(
     security(("operator" = [])))]
 pub async fn sign_out(
     State(state): State<AppState>,
-    operator: Operator,
+    AtConsole(console): AtConsole,
+    OperatorToken(token): OperatorToken,
 ) -> Result<Response, Problem> {
-    let mut tx = operator.console.db.begin().await?;
-    operator::end_session(&mut tx, &state.vault, &operator.token).await?;
-    tx.commit().await?;
+    if let Some(token) = token {
+        let mut tx = console.db.begin().await?;
+        operator::end_session(&mut tx, &state.vault, &token).await?;
+        tx.commit().await?;
+    }
     with_cookie(&state, None, StatusCode::NO_CONTENT)
 }
 

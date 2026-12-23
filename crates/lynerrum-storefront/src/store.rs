@@ -41,6 +41,35 @@ pub async fn origins(tx: &mut TenantTx) -> Result<Vec<String>, StorefrontError> 
     Ok(row.unwrap_or_default())
 }
 
+/// Where buyers see the shop, if another website shows it.
+pub async fn public_address(tx: &mut TenantTx) -> Result<Option<String>, StorefrontError> {
+    let tenant = tx.tenant().0;
+    let row: Option<Option<String>> =
+        sqlx::query_scalar("SELECT public_address FROM storefront.shop WHERE tenant_id = $1")
+            .bind(tenant)
+            .fetch_optional(tx.conn())
+            .await?;
+    Ok(row.flatten())
+}
+
+/// Saves the address, or removes it. The caller writes the journal.
+pub async fn save_public_address(
+    tx: &mut TenantTx,
+    address: Option<&str>,
+) -> Result<(), StorefrontError> {
+    address.map_or(Ok(()), check::public_address)?;
+    lock(tx).await?;
+    let tenant = tx.tenant().0;
+    sqlx::query(
+        "UPDATE storefront.shop SET public_address = $2, updated_at = now() WHERE tenant_id = $1",
+    )
+    .bind(tenant)
+    .bind(address)
+    .execute(tx.conn())
+    .await?;
+    Ok(())
+}
+
 /// Makes the shop's row if needed and locks it, so that two changes that depend on
 /// each other's fields follow one another.
 async fn lock(tx: &mut TenantTx) -> Result<(), StorefrontError> {

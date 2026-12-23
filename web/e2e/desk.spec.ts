@@ -5,7 +5,7 @@ test("every desk screen is accessible and fits the screen", async ({ page }) => 
   test.setTimeout(240_000);
   await page.goto("/desk"); await expect(page.getByLabel("Email")).toBeVisible(); await sound(page);
   await signInToDesk(page);
-  for (const path of ["", "/orders", "/returns", "/reviews", "/products", "/products/new", "/products/import", "/categories", "/stock", "/places", "/prices", "/offers", "/customers", "/trade", "/reports/sales", "/reports/gst", "/compliance", "/journal", "/settings/delivery", "/settings/payments", "/settings/shop", "/settings/staff", "/settings/keys", "/settings/webhooks", "/settings/extensions", "/settings/embedding", "/settings/data", "/security"]) {
+  for (const path of ["", "/orders", "/returns", "/reviews", "/products", "/products/new", "/products/import", "/categories", "/stock", "/places", "/prices", "/offers", "/customers", "/trade", "/reports/sales", "/reports/gst", "/compliance", "/journal", "/settings/delivery", "/settings/payments", "/settings/shop", "/settings/staff", "/settings/google", "/settings/keys", "/settings/webhooks", "/settings/extensions", "/settings/embedding", "/settings/data", "/security"]) {
     await test.step(path || "today", async () => { await page.goto(`/desk${path}`); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); await expect(page.getByText("Loading")).toHaveCount(0); await sound(page); });
   }
 });

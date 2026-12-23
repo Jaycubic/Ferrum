@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
-  Address, Cart, CartProblem, Category, CheckoutRequest, Customer, DeliveryRules, FullReview, Invoice, Location, Me, Money, Order, OrderLine, Member, Organisation, Payment, PaymentSettings, PaymentSettingsInput, Product, ProductCard,
+  Address, Cart, CartProblem, Category, CheckoutRequest, Customer, DeliveryRules, FullReview, GoogleSignIn, GoogleSignInInput, Invoice, Location, Me, Money, Order, OrderLine, Member, Organisation, Payment, PaymentSettings, PaymentSettingsInput, Product, ProductCard,
   Problem, Promotion, Quote, QuoteLine, QuoteRequest, QuoteStep, Return, ShopProduct, Staff, Webhook, WebhookDelivery,
 } from "../../clients/ts/src/contract.ts";
 import type { Plan, Tenant, TrailLine } from "../../clients/ts/src/operator.ts";
@@ -84,7 +84,21 @@ function quote(req: QuoteRequest, trade?: Organisation, place = true): Quote {
 
 // ---- the shop
 const themeCss = () => { const d = derive(db.shop.theme.accent) ?? derive("#0b4a7a"); return { light: d?.light ?? {}, dark: d?.dark ?? {} }; };
-export const shopInfo = () => ({ ...db.shop, theme_css: themeCss(), categories: db.categories });
+// ---- Google sign-in. No request leaves this machine.
+const google = { enabled: true, client_id: "000000000000-example.apps.googleusercontent.com" as string | null, secret_set: true, shop: null as string | null };
+const googleAnswer = (): GoogleSignIn => ({ enabled: google.enabled, client_id: google.client_id, secret_set: google.secret_set, shop_redirect_uri_set: google.shop !== null, shop_redirect_uri: google.shop ?? "https://shop.example.test/sign-in/google", desk_redirect_uri: "https://shop.example.test/desk/sign-in/google" });
+const waiting = new Map<string, { state: string; to: string }>();
+const askGoogle = (c: Ctx, back: string) => {
+  if (!google.enabled) fail(404, "not_found", "Google sign-in is off.");
+  const state = randomBytes(12).toString("hex"); waiting.set(c.sid, { state, to: text(c.body["return_to"]) });
+  return { url: `${back}?code=mock-google&state=${state}` };
+};
+const fromGoogle = (c: Ctx): string => {
+  const w = waiting.get(c.sid);
+  if (!w || w.state !== c.body["state"] || c.body["code"] !== "mock-google") return fail(401, "google_sign_in", "This sign-in with Google has ended or does not belong to this browser. Begin again.");
+  return w.to;
+};
+export const shopInfo = () => ({ ...db.shop, theme_css: themeCss(), categories: db.categories, sign_in: { google: google.enabled } });
 const active = () => db.items.filter((i) => i.product.state === "active");
 const card = (item: db.Item): ProductCard => {
   const vs = item.product.variants.filter((v) => v.active), cheap = vs.map((v) => ({ v, p: item.prices[v.id] })).sort((a, b) => (a.p?.tiers[0]?.unit.amount ?? 0) - (b.p?.tiers[0]?.unit.amount ?? 0))[0];
@@ -263,6 +277,8 @@ function me(c: Ctx): Me {
 }
 on("POST", "/shop/session/code", () => new Reply(204), false);
 on("POST", "/shop/session", (c) => { if (c.body["code"] !== "424242") fail(401, "wrong_code", "That code is not right, or it is older than 10 minutes."); sessions.set(c.sid, { email: text(c.body["email"]).toLowerCase() }); return me(c); }, false);
+on("POST", "/shop/session/google/start", (c) => askGoogle(c, "/sign-in/google"), false);
+on("POST", "/shop/session/google", (c) => { const return_to = fromGoogle(c); waiting.delete(c.sid); sessions.set(c.sid, { email: "asha@example.test" }); return { customer: me(c), return_to }; }, false);
 /** What `POST /v1/host-sessions` would have made for a host's users: one of these names, a dash and
     anything else. Each works once. `known` has an account that its owner must open with a code first. */
 const HOST_USERS: Record<string, string> = { kitchen: "kitchen@sahyadri.example.test", works: "works@castings.example.test", known: "kitchen@sahyadri.example.test" };
@@ -307,6 +323,15 @@ on("POST", "/v1/session", (c) => {
   desk.set(c.sid, { id: who.id, fresh: Date.now() + FRESH }); who.last_seen_at = now(); return sessionOf(c);
 }, false);
 on("POST", "/v1/session/fresh", (c) => { const s = desk.get(c.sid), who = staffOf(c); if (c.body["password"] !== PASSWORD || (who.two_factor && c.body["code"] !== CODE)) fail(401, "wrong_credentials", "The password or the code is not right."); if (s) s.fresh = Date.now() + 600_000; return sessionOf(c); }, false);
+// Stands in for Google: it sends the browser straight back, as the person whom MOCK_GOOGLE names.
+on("GET", "/v1/session/options", () => ({ google: google.enabled }), false);
+on("POST", "/v1/session/google/start", (c) => askGoogle(c, "/desk/sign-in/google"), false);
+on("POST", "/v1/session/google", (c) => {
+  const to = fromGoogle(c), who = db.staff[0] ?? fail(403, "forbidden", "Nobody in this shop has that address. Ask for an invitation.");
+  if (who.two_factor && !c.body["two_factor_code"]) fail(401, "code_required", "Type the code from your authenticator app.");
+  if (who.two_factor && c.body["two_factor_code"] !== CODE) fail(401, "wrong_code", "That code is not right. Codes change every 30 seconds.");
+  waiting.delete(c.sid); desk.set(c.sid, { id: who.id, fresh: Date.now() + FRESH }); return { session: sessionOf(c), return_to: to };
+}, false);
 on("GET", "/v1/session", sessionOf);
 on("DELETE", "/v1/session", (c) => { desk.delete(c.sid); return new Reply(204); });
 on("POST", "/v1/session/two-factor", (c) => { const who = staffOf(c); known(who, c); return { secret: "JBSWY3DPEHPK3PXP", uri: `otpauth://totp/${encodeURIComponent(`${db.shop.name}:${who.email}`)}?secret=JBSWY3DPEHPK3PXP&issuer=Lynerrum` }; }, false);
@@ -547,6 +572,8 @@ v1("PUT", "/settings/delivery", "settings:write", (c) => { rules = c.body as unk
 let gateway: PaymentSettings = { test: true, cod: true, credit: true, razorpay: false, razorpay_key_id: null, razorpay_hook_path: `/hooks/razorpay/${db.uid("tenant")}` };
 v1("GET", "/settings/payments", "settings:read", () => gateway);
 v1("PUT", "/settings/payments", "settings:write", (c) => { fresh(c); const { razorpay_keys, ...on } = c.body as unknown as PaymentSettingsInput; if (on.razorpay && !razorpay_keys && !gateway.razorpay_key_id) fail(422, "invalid_body", "Razorpay needs keys first."); gateway = { ...gateway, ...on, razorpay_key_id: razorpay_keys?.key_id ?? gateway.razorpay_key_id }; return gateway; });
+v1("GET", "/settings/google-sign-in", "settings:read", () => googleAnswer());
+v1("PUT", "/settings/google-sign-in", "settings:write", (c) => { fresh(c); const b = c.body as unknown as GoogleSignInInput; if (!b.client_secret && (!google.secret_set || b.client_id !== google.client_id)) fail(422, "invalid_body", "a new `client_id` needs its `client_secret`"); google.enabled = b.enabled; google.client_id = b.client_id || null; google.secret_set ||= Boolean(b.client_secret); google.shop = b.shop_redirect_uri || null; return googleAnswer(); });
 v1("GET", "/payments", "orders:read", (c) => page(c, db.orders.filter((o) => (!c.q.get("order_id") || o.id === c.q.get("order_id")) && ["paid", "partly_refunded", "refunded"].includes(o.payment_state)).map((o): Payment => ({
   id: paymentOf(o), order_id: o.id, method: o.payment_method, state: "paid", amount: o.total, refunded: o.refunded, charged_back: o.id === db.DISPUTED ? o.total : inr(0), gateway_payment_id: null, failure: null, created_at: o.placed_at, settled_at: o.placed_at,
 }))));

@@ -81,7 +81,8 @@ const DEFINER_FUNCTIONS: &[&str] = &[
 /// - For every table of tenants that refuses deletion, somebody decided whether its rows
 ///   are kept when their tenant is deleted.
 /// - No role but the owner can read or change `directory`, and only the console
-///   can do so with `tenancy`. The console can reach no table of a tenant.
+///   can do so with `tenancy`. The console can reach no table of a tenant. The role that
+///   makes backups must read everything, and may change nothing.
 pub async fn audit(conn: &mut PgConnection) -> Result<Vec<String>, DbError> {
     let mut tx = conn.begin().await?;
     // With no search path, a function or operator that only looks like a built-in
@@ -193,8 +194,10 @@ pub async fn audit(conn: &mut PgConnection) -> Result<Vec<String>, DbError> {
                AND NOT who.rolsuper
                AND who.rolname !~ '^pg_'
                AND NOT pg_catalog.pg_has_role(who.oid, c.relowner, 'MEMBER')
-               AND (pg_catalog.has_any_column_privilege(who.oid, r.oid,
-                        'SELECT, INSERT, UPDATE, REFERENCES')
+               AND ((who.rolname <> 'lynerrum_backup'
+                        AND pg_catalog.has_any_column_privilege(who.oid, r.oid, 'SELECT'))
+                    OR pg_catalog.has_any_column_privilege(who.oid, r.oid,
+                        'INSERT, UPDATE, REFERENCES')
                     OR pg_catalog.has_table_privilege(who.oid, r.oid, 'DELETE, TRUNCATE, TRIGGER'))
          )
          SELECT name || ': ' || problem FROM finding ORDER BY (name || ': ' || problem) COLLATE \"C\"",

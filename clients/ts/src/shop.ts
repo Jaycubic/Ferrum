@@ -46,6 +46,9 @@ export const sendCode = (email: string) => unkeyed(post<void>("/shop/session/cod
 export const signIn = (email: string, code: string) => unkeyed(post<Me>("/shop/session", { email, code }));
 /** For a panel in a host's page: the host's token, which works once, for a session in a cookie. `code` answers a 409 `code_required`. */
 export const hostSession = (token: string, code?: string) => unkeyed(post<Me>("/shop/session/host", { token, ...(code ? { code } : {}) }));
+/** Where to send the browser. `return_to` is a path in this shop. */
+export const startGoogle = (return_to: string) => unkeyed(post<{ url: string }>("/shop/session/google/start", { return_to }));
+export const signInWithGoogle = (code: string, state: string, email_code?: string) => unkeyed(post<{ customer: Me; return_to: string }>("/shop/session/google", { code, state, ...(email_code ? { email_code } : {}) }));
 export const signOut = () => del("/shop/session");
 export const me = () => get<Me>("/shop/me");
 export const saveMe = (body: { name: string; phone: string | null; marketing_consent: boolean }) => put<Me>("/shop/me", body);

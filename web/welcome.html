@@ -1,0 +1,407 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en-IN" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Lynerrum: the open-source shop that shows its proof</title>
+<meta name="description" content="Lynerrum is an open-source commerce platform for shops in India. Every price shows its parts, every unit is counted, and every order is sealed in a signed journal.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lynerrum">
+<meta property="og:title" content="A shop that can prove its prices, stock and orders">
+<meta property="og:description" content="Open-source commerce for shops in India: storefront, shop desk, wholesale and a console for many shops.">
+<meta property="og:image" content="https://raw.githubusercontent.com/Jaycubic/lynerrum/main/web/public/welcome/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lynerrum: a shop that can prove its prices, stock and orders">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/lynerrum.svg" type="image/svg+xml">
+<script src="/welcome/mode.js"></script>
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(prefers-color-scheme: light) and (min-width: 700.02px)" href="/welcome/proof-light-1000.webp" imagesrcset="/welcome/proof-light-1000.webp 1000w, /welcome/proof-light-2000.webp 2000w" imagesizes="(min-width: 1440px) 1344px, 94vw">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(prefers-color-scheme: light) and (max-width: 700px)" href="/welcome/proof-light-780.webp">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(prefers-color-scheme: dark) and (min-width: 700.02px)" href="/welcome/proof-dark-1000.webp" imagesrcset="/welcome/proof-dark-1000.webp 1000w, /welcome/proof-dark-2000.webp 2000w" imagesizes="(min-width: 1440px) 1344px, 94vw">
+<link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(prefers-color-scheme: dark) and (max-width: 700px)" href="/welcome/proof-dark-780.webp">
+<link rel="stylesheet" href="/src/welcome/welcome.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Lynerrum","description":"Open-source, multi-tenant commerce platform with a storefront, shop desk, wholesale workspace and operator console.","codeRepository":"https://github.com/Jaycubic/lynerrum","programmingLanguage":"Rust","license":"https://www.gnu.org/licenses/agpl-3.0.html"}</script>
+</head>
+<body>
+<svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false"><symbol id="i-menu" viewBox="0 0 20 20"><path d="M2.5 5h15M2.5 10h15M2.5 15h15"/></symbol><symbol id="i-down" viewBox="0 0 20 20"><path d="M4.5 7.5 10 13l5.5-5.5"/></symbol><symbol id="i-check" viewBox="0 0 20 20"><path d="M3.5 10.5 8 15l8.5-10"/></symbol><symbol id="i-close" viewBox="0 0 20 20"><path d="M4.5 4.5l11 11M15.5 4.5l-11 11"/></symbol><symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol><symbol id="i-minus" viewBox="0 0 20 20"><path d="M4 10h12"/></symbol><symbol id="i-external" viewBox="0 0 20 20"><path d="M8 4H3.5v12.5H16V12M11.5 3H17v5.5M17 3l-7.5 7.5"/></symbol><symbol id="i-screen" viewBox="0 0 20 20"><path d="M2.5 3.5h15v10h-15zM7 17h6M10 13.5V17"/></symbol><symbol id="i-sun" viewBox="0 0 20 20"><path d="M10 13.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM10 1.8v1.7M10 16.5v1.7M1.8 10h1.7M16.5 10h1.7M4.2 4.2l1.2 1.2M14.6 14.6l1.2 1.2M4.2 15.8l1.2-1.2M14.6 5.4l1.2-1.2"/></symbol><symbol id="i-moon" viewBox="0 0 20 20"><path d="M16.5 12A7 7 0 0 1 8 3.5a7 7 0 1 0 8.5 8.5Z"/></symbol><symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 7h10v10H7zM13 7V3H3v10h4"/></symbol><symbol id="i-lock" viewBox="0 0 20 20"><path d="M4 9h12v8.5H4zM6.5 9V6.2a3.5 3.5 0 0 1 7 0V9"/></symbol></svg>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#main" aria-label="Lynerrum, top of the page"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="mark-l" d="M6 4h6v12.5h14V22H6z"/><path class="mark-sum" d="M6 25h20v3.5H6z"/></svg><span>Lynerrum</span></a>
+    <nav class="wide-nav" aria-label="Main"><ul><li><a href="#product">Product</a></li><li><a href="#workspaces">Workspaces</a></li><li><a href="#developers">For developers</a></li><li><a href="#plans">Plans</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/README.md">Docs</a></li><li><a href="https://github.com/Jaycubic/lynerrum">GitHub</a></li></ul></nav>
+    <div class="top-end">
+      <button class="mode" type="button" data-mode-button><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><span class="sr">Colours follow your device. Switch to light</span></button>
+      <details class="drop signin" data-drop>
+        <summary>Sign in<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+        <div class="sheet">
+            <p><a class="btn quiet-ink" href="/operator">Sign in as operator</a></p>
+            <p><strong>Work in a shop?</strong> Your team signs in at your shop’s own address, with <code>/desk</code> at the end. For example <code>shop.example.com/desk</code>.</p>
+        </div>
+      </details>
+      <a class="btn signal small-btn" href="https://github.com/Jaycubic/lynerrum#quick-start">Try it</a>
+      <details class="drop menu" data-drop>
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><span class="sr">Menu</span></summary>
+        <nav class="sheet" aria-label="Menu"><ul><li><a href="#product">Product</a></li><li><a href="#workspaces">Workspaces</a></li><li><a href="#developers">For developers</a></li><li><a href="#plans">Plans</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/README.md">Docs</a></li><li><a href="https://github.com/Jaycubic/lynerrum">GitHub</a></li></ul></nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <div class="hero-words">
+      <h1 id="hero-title">A shop that can prove its prices, stock and <span class="total">orders</span></h1>
+      <div class="hero-side">
+        <p>Lynerrum is open-source commerce software. Every price shows its parts, every unit is counted, and every order is sealed in a signed journal.</p>
+        <p class="hero-for">For shops in India, the businesses that buy from them, and people who run many shops on one server.</p>
+        <p class="actions"><a class="btn signal" href="https://github.com/Jaycubic/lynerrum#quick-start">Try it on your machine</a><a class="btn on-ink" href="#proof">See a price prove itself</a></p>
+      </div>
+    </div>
+    <figure class="hero-shot">
+        <picture class="only-light">
+          <source media="(max-width: 700px)" srcset="/welcome/proof-light-780.webp" width="780" height="1440">
+          <img src="/welcome/proof-light-1000.webp" srcset="/welcome/proof-light-1000.webp 1000w, /welcome/proof-light-2000.webp 2000w" sizes="(min-width: 1440px) 1344px, 94vw" width="2000" height="1176" alt="A product page of a sample shop. Under the price of a cast iron tawa, an open panel titled “Why this price” lists its parts." loading="lazy" decoding="async">
+        </picture>
+        <picture class="only-dark">
+          <source media="(max-width: 700px)" srcset="/welcome/proof-dark-780.webp" width="780" height="1440">
+          <img src="/welcome/proof-dark-1000.webp" srcset="/welcome/proof-dark-1000.webp 1000w, /welcome/proof-dark-2000.webp 2000w" sizes="(min-width: 1440px) 1344px, 94vw" width="2000" height="1176" alt="A product page of a sample shop. Under the price of a cast iron tawa, an open panel titled “Why this price” lists its parts." loading="lazy" decoding="async">
+        </picture>
+      <figcaption>The Store as a shopper sees it, with sample goods. “Why this price” opens under the price of every product.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="goal wrap" id="product" aria-labelledby="goal-title">
+  <div class="goal-words">
+    <h2 id="goal-title">Online shops ask for trust. We think they should show their working.</h2>
+    <p>Shoppers doubt the old price. Staff doubt the stock count. Owners doubt the books. Our goal is a shop where the person who needs a number can also check it.</p>
+    <img src="/welcome/photo-packing-700.webp" srcset="/welcome/photo-packing-700.webp 700w, /welcome/photo-packing-1400.webp 1400w" sizes="(min-width: 1440px) 604px, (min-width: 900px) 44vw, 94vw" width="1400" height="933" alt="A woman packs a cast iron pan into a cardboard box on the counter of a small kitchenware shop." loading="lazy" decoding="async" class="photo">
+  </div>
+  <table class="ledger">
+    <caption class="sr">What a shop says and what Lynerrum can show</caption>
+    <thead><tr><th scope="col">A shop says</th><th scope="col">Lynerrum shows</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">“Reduced price”</th><td>The lowest price of the 30 days before, from a history staff cannot edit</td></tr>
+      <tr><th scope="row">“You pay this much”</th><td>Each step to the total, signed by the shop’s own key</td></tr>
+      <tr><th scope="row">“In stock”</th><td>A live count, less the units held for buyers who are paying now</td></tr>
+      <tr><th scope="row">“Verified review”</th><td>A review only from a buyer whose order arrived</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="working" id="proof" aria-labelledby="proof-title">
+  <div class="wrap">
+    <div class="head"><h2 id="proof-title">Change the order. The proof follows.</h2><p>This is sample data, worked out in your browser. In a real shop the server does the sum and signs it.</p></div>
+    <div class="bench">
+      <div class="bench-price">
+        <form class="controls" data-controls aria-label="Sample order">
+          <div class="qty" role="group" aria-label="Quantity"><span aria-hidden="true">Quantity</span><button type="button" data-step="-1" aria-label="One fewer"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><output data-qty>1</output><button type="button" data-step="1" aria-label="One more"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
+          <label class="check"><input type="checkbox" name="offer" checked>Offer is running</label>
+          <label class="check"><input type="checkbox" name="delivery" checked>Deliver it</label>
+        </form>
+        <div class="proof big">
+          <p class="proof-ask">Why this total</p>
+          <dl class="num">
+            <dt>Cast iron tawa, <span data-out="count">1</span> × ₹1,499</dt><dd data-out="goods">₹1,499.00</dd>
+            <dt data-row="offer">Offer, ₹150 off each</dt><dd data-row="offer" data-out="offer">−₹150.00</dd>
+            <dt data-row="delivery">Delivery</dt><dd data-row="delivery" data-out="delivery">₹60.00</dd>
+            <dt class="sum">You pay</dt><dd class="sum" data-out="total">₹1,409.00</dd>
+            <dt class="inside">GST 18%, already inside</dt><dd class="inside" data-out="gst">₹214.93</dd>
+          </dl>
+        </div>
+        <p class="sr" role="status" data-said></p>
+      </div>
+      <figure class="history">
+        <h3>Where “lowest in 30 days” comes from</h3>
+        <svg viewBox="0 0 480 220" role="img" aria-label="Sample price history. The price was ₹1,599, fell to ₹1,499 for the last 30 days, and is ₹1,349 with the offer.">
+          <path class="rule" d="M0 50h480M0 95h480M0 165h480M0 210h480"/>
+          <path class="span" d="M150 210V95h240v115z"/>
+          <path class="line" d="M0 50h110v45h280v70h90"/>
+          <path class="low" d="M150 95h240"/>
+          <text x="0" y="38">₹1,599</text><text class="em" x="160" y="82">₹1,499, lowest in 30 days</text><text class="em" x="400" y="153">₹1,349</text><text x="160" y="199">30 days before the offer</text><text x="400" y="199">Now</text>
+        </svg>
+        <figcaption>The database writes this history. Staff cannot type an “old price”, so nobody can invent a discount.</figcaption>
+      </figure>
+    </div>
+    <div class="chain">
+      <div class="chain-words"><h3>Then the order goes on record</h3><p>Each seal holds the fingerprint of the one before. Alter one old entry and every later seal stops matching.</p>
+        <p class="chain-act" data-controls><button class="btn secondary" type="button" data-tamper aria-pressed="false">Alter the first entry</button></p>
+        <p class="verdict" role="status" data-verdict><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>All 3 sample entries match.</span></p></div>
+      <ol class="seals" data-seals>
+        <li><span class="entry">LK-20418 placed, ₹1,409</span><code>44ef03396a33</code></li>
+        <li><span class="entry">LK-20418 paid, ₹1,409</span><code>7442893dc52c</code></li>
+        <li><span class="entry">LK-20418 sent to Pune</span><code>1fcd870d4b05</code></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="spaces wrap" id="workspaces" aria-labelledby="spaces-title">
+  <h2 id="spaces-title">Four workspaces, one set of books</h2>
+
+  <article class="space store">
+    <div class="space-words"><h3>Store</h3><p class="lead">Where shoppers browse, pay and follow their order.</p>
+      <ul class="facts"><li>Delivery dates and cost by pincode, before checkout</li><li>Returns and order tracking in the shopper’s account</li><li>Reviews only from buyers whose order arrived</li></ul></div>
+    <figure>
+        <picture class="only-light">
+          <source media="(max-width: 700px)" srcset="/welcome/store-light-780.webp" width="780" height="1400">
+          <img src="/welcome/store-light-1000.webp" srcset="/welcome/store-light-1000.webp 1000w, /welcome/store-light-2000.webp 2000w" sizes="(min-width: 1000px) 66vw, 94vw" width="2000" height="1250" alt="Front page of a sample kitchen shop: rows of cookware with prices and ratings." loading="lazy" decoding="async">
+        </picture>
+        <picture class="only-dark">
+          <source media="(max-width: 700px)" srcset="/welcome/store-dark-780.webp" width="780" height="1400">
+          <img src="/welcome/store-dark-1000.webp" srcset="/welcome/store-dark-1000.webp 1000w, /welcome/store-dark-2000.webp 2000w" sizes="(min-width: 1000px) 66vw, 94vw" width="2000" height="1250" alt="Front page of a sample kitchen shop: rows of cookware with prices and ratings." loading="lazy" decoding="async">
+        </picture>
+    </figure>
+  </article>
+
+  <article class="space desk">
+    <figure>
+        <picture class="only-light">
+          <source media="(max-width: 700px)" srcset="/welcome/desk-light-780.webp" width="780" height="1280">
+          <img src="/welcome/desk-light-1000.webp" srcset="/welcome/desk-light-1000.webp 1000w, /welcome/desk-light-2000.webp 2000w" sizes="(min-width: 1440px) 1344px, 94vw" width="2000" height="1125" alt="The Desk’s Today screen: orders to send, returns to answer, products almost sold out, and sales of the last 7 days." loading="lazy" decoding="async">
+        </picture>
+        <picture class="only-dark">
+          <source media="(max-width: 700px)" srcset="/welcome/desk-dark-780.webp" width="780" height="1280">
+          <img src="/welcome/desk-dark-1000.webp" srcset="/welcome/desk-dark-1000.webp 1000w, /welcome/desk-dark-2000.webp 2000w" sizes="(min-width: 1440px) 1344px, 94vw" width="2000" height="1125" alt="The Desk’s Today screen: orders to send, returns to answer, products almost sold out, and sales of the last 7 days." loading="lazy" decoding="async">
+        </picture>
+    </figure>
+    <div class="space-words"><div><h3>Desk</h3><p class="lead">Where the shop’s team works. The day starts with what needs doing.</p></div>
+      <ul class="facts across"><li>Stock by location, with units held for buyers shown apart</li><li>Prices, offers, orders, returns, GST report and CSV exports in one place</li><li>Each person sees only what their role allows. Refunds ask who you are again</li></ul></div>
+  </article>
+
+  <img src="/welcome/photo-stockroom-1000.webp" srcset="/welcome/photo-stockroom-1000.webp 1000w, /welcome/photo-stockroom-2000.webp 2000w" sizes="(min-width: 1440px) 1344px, 94vw" width="2000" height="857" alt="A man counts pans on the shelves of a wholesale stockroom with tall blue racks." loading="lazy" decoding="async" class="photo band">
+
+  <div class="pair">
+    <article class="space trade">
+      <div class="space-words"><h3>Trade</h3><p class="lead">Where businesses buy at the prices you agreed.</p></div>
+      <figure>
+        <picture class="only-light">
+          <source media="(max-width: 700px)" srcset="/welcome/trade-light-780.webp" width="780" height="1280">
+          <img src="/welcome/trade-light-1000.webp" srcset="/welcome/trade-light-1000.webp 1000w, /welcome/trade-light-2000.webp 2000w" sizes="(min-width: 1000px) 56vw, 94vw" width="2000" height="1241" alt="The Trade order pad: contract prices by quantity, stock, and a quantity box on each line." loading="lazy" decoding="async">
+        </picture>
+        <picture class="only-dark">
+          <source media="(max-width: 700px)" srcset="/welcome/trade-dark-780.webp" width="780" height="1280">
+          <img src="/welcome/trade-dark-1000.webp" srcset="/welcome/trade-dark-1000.webp 1000w, /welcome/trade-dark-2000.webp 2000w" sizes="(min-width: 1000px) 56vw, 94vw" width="2000" height="1241" alt="The Trade order pad: contract prices by quantity, stock, and a quantity box on each line." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+      <ul class="facts"><li>Type quantities, or paste a list from a spreadsheet</li><li>Orders above a buyer’s limit wait for approval</li><li>Credit, statements, and a view for suppliers without your prices</li></ul>
+    </article>
+    <article class="space console">
+      <div class="space-words"><h3>Console</h3><p class="lead">Where one operator runs many shops.</p></div>
+      <figure>
+        <picture class="only-light">
+          <source media="(max-width: 700px)" srcset="/welcome/console-light-780.webp" width="780" height="1120">
+          <img src="/welcome/console-light-1000.webp" srcset="/welcome/console-light-1000.webp 1000w, /welcome/console-light-2000.webp 2000w" sizes="(min-width: 1000px) 36vw, 94vw" width="2000" height="1385" alt="The Console’s list of sample shops with their plan, state, orders and storage." loading="lazy" decoding="async">
+        </picture>
+        <picture class="only-dark">
+          <source media="(max-width: 700px)" srcset="/welcome/console-dark-780.webp" width="780" height="1120">
+          <img src="/welcome/console-dark-1000.webp" srcset="/welcome/console-dark-1000.webp 1000w, /welcome/console-dark-2000.webp 2000w" sizes="(min-width: 1000px) 36vw, 94vw" width="2000" height="1385" alt="The Console’s list of sample shops with their plan, state, orders and storage." loading="lazy" decoding="async">
+        </picture>
+      </figure>
+      <ul class="facts"><li>Open, pause and close shops, each with its own web address</li><li>Set plans with your own prices and limits</li><li>Operators see counts, never a shop’s customers or orders</li></ul>
+    </article>
+  </div>
+</section>
+
+<section class="themes" id="themes" aria-labelledby="themes-title">
+  <div class="wrap themes-grid">
+    <div class="themes-words">
+      <h2 id="themes-title">The brand changes. The behaviour does not.</h2>
+      <p>A shop picks its accent, font, corners and mode. Price, proof and stock stay where shoppers expect them, and a colour nobody could read is corrected.</p>
+      <fieldset class="swatches"><legend>Choose a sample theme</legend>
+        <label class="swatch s-prussian"><input type="radio" name="theme" value="prussian" checked><span class="dot" aria-hidden="true"></span>Prussian, wide</label>
+        <label class="swatch s-terra"><input type="radio" name="theme" value="terra"><span class="dot" aria-hidden="true"></span>Terracotta, round</label>
+        <label class="swatch s-vana"><input type="radio" name="theme" value="vana"><span class="dot" aria-hidden="true"></span>Forest, square</label>
+        <label class="swatch s-plum"><input type="radio" name="theme" value="plum"><span class="dot" aria-hidden="true"></span>Plum, serif</label>
+      </fieldset>
+    </div>
+    <div class="stage">
+      <article class="shop t-prussian" aria-label="Sample shop: Lohar Kitchen">
+        <p class="shop-bar"><b>Lohar Kitchen</b><span>Sample shop</span></p>
+        <div class="shop-body">
+          <img src="/welcome/goods-cast-iron-dosa-tawa.svg" width="800" height="800" alt="Round flat cast iron tawa with a long handle" loading="lazy">
+          <div class="shop-buy">
+            <h3>Cast iron dosa tawa</h3>
+            <p class="shop-price num">₹1,349</p>
+            <div class="proof"><p class="proof-ask">Why this price</p>
+              <dl class="num"><dt>Shop price</dt><dd>₹1,499</dd><dt>Offer</dt><dd>−₹150</dd><dt class="sum">You pay</dt><dd class="sum">₹1,349</dd></dl></div>
+            <p class="shop-stock"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>In stock</p>
+            <p class="shop-cta" aria-hidden="true">Add to cart</p>
+          </div>
+        </div>
+      </article>
+      <article class="shop t-terra" aria-label="Sample shop: Terra Studio">
+        <p class="shop-bar"><b>Terra Studio</b><span>Sample shop</span></p>
+        <div class="shop-body">
+          <img src="/welcome/goods-terracotta-planter.svg" width="800" height="800" alt="Clay planter with long leaves" loading="lazy">
+          <div class="shop-buy">
+            <h3>Terracotta window planter</h3>
+            <p class="shop-price num">₹790</p>
+            <div class="proof"><p class="proof-ask">Why this price</p>
+              <dl class="num"><dt>Shop price</dt><dd>₹890</dd><dt>Offer</dt><dd>−₹100</dd><dt class="sum">You pay</dt><dd class="sum">₹790</dd></dl></div>
+            <p class="shop-stock"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>In stock</p>
+            <p class="shop-cta" aria-hidden="true">Add to cart</p>
+          </div>
+        </div>
+      </article>
+      <article class="shop t-vana" aria-label="Sample shop: Vana Baskets">
+        <p class="shop-bar"><b>Vana Baskets</b><span>Sample shop</span></p>
+        <div class="shop-body">
+          <img src="/welcome/goods-cane-basket.svg" width="800" height="800" alt="Woven cane basket with a tall handle" loading="lazy">
+          <div class="shop-buy">
+            <h3>Cane market basket</h3>
+            <p class="shop-price num">₹1,100</p>
+            <div class="proof"><p class="proof-ask">Why this price</p>
+              <dl class="num"><dt>Shop price</dt><dd>₹1,250</dd><dt>Offer</dt><dd>−₹150</dd><dt class="sum">You pay</dt><dd class="sum">₹1,100</dd></dl></div>
+            <p class="shop-stock"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>In stock</p>
+            <p class="shop-cta" aria-hidden="true">Add to cart</p>
+          </div>
+        </div>
+      </article>
+      <article class="shop t-plum" aria-label="Sample shop: Pital House">
+        <p class="shop-bar"><b>Pital House</b><span>Sample shop</span></p>
+        <div class="shop-body">
+          <img src="/welcome/goods-brass-lota.svg" width="800" height="800" alt="Round brass water pot" loading="lazy">
+          <div class="shop-buy">
+            <h3>Brass lota</h3>
+            <p class="shop-price num">₹1,480</p>
+            <div class="proof"><p class="proof-ask">Why this price</p>
+              <dl class="num"><dt>Shop price</dt><dd>₹1,680</dd><dt>Offer</dt><dd>−₹200</dd><dt class="sum">You pay</dt><dd class="sum">₹1,480</dd></dl></div>
+            <p class="shop-stock"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>In stock</p>
+            <p class="shop-cta" aria-hidden="true">Add to cart</p>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="dev" id="developers" aria-labelledby="dev-title">
+  <div class="wrap dev-grid">
+    <div class="dev-words">
+      <h2 id="dev-title">Put a shop inside the site you already have</h2>
+      <dl class="ways">
+        <dt>Elements</dt><dd>Place a product, a price or a cart in any page with one tag each.</dd>
+        <dt>Panels</dt><dd>Show the whole Desk or Trade workspace in a frame, on sites you list.</dd>
+        <dt>API</dt><dd>Build your own pages. Your server calls <code>/v1</code> and the key never reaches a browser.</dd>
+      </dl>
+      <p class="actions"><a class="btn on-ink" href="https://github.com/Jaycubic/lynerrum/blob/main/docs/embedding.md">Read the embedding guide</a><a class="ink-link" href="https://github.com/Jaycubic/lynerrum/blob/main/docs/extensions.md">Write your own shop rules</a></p>
+    </div>
+    <figure class="code">
+      <figcaption><span>product.html</span><button type="button" class="copy" data-copy data-controls><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></figcaption>
+      <pre tabindex="0" aria-label="Code sample"><code data-code>&lt;script type="module"
+  src="https://shop.example.test/elements/lynerrum-elements.js"&gt;
+&lt;/script&gt;
+
+&lt;lynerrum-product
+  shop="https://shop.example.test"
+  token="TOKEN"
+  slug="cast-iron-tawa"&gt;
+&lt;/lynerrum-product&gt;
+
+&lt;lynerrum-cart
+  shop="https://shop.example.test"
+  token="TOKEN"&gt;
+&lt;/lynerrum-cart&gt;</code></pre>
+      <p>Your server asks for the token. It works for one shop, one website and 15 minutes.</p>
+    </figure>
+  </div>
+</section>
+
+<section class="security wrap" id="security" aria-labelledby="security-title">
+  <div class="head"><h2 id="security-title">Do not take our word. Read the source.</h2><p>Each line below leads to the code or document behind it.</p></div>
+  <ul class="claims">
+        <li><h3>GST invoices without gaps</h3><p>Numbers run in order through each financial year. Goods sent within a state carry CGST and SGST, others IGST.</p><p class="source"><a href="https://github.com/Jaycubic/lynerrum/blob/main/crates/lynerrum-orders/src/invoice.rs"><span class="sr">Source: </span>crates/<wbr>lynerrum-orders/<wbr>src/<wbr>invoice.rs</a></p></li>
+        <li><h3>Shops kept apart by the database</h3><p>Every table of a shop has row security that the server cannot switch off. A mistake in the code still shows no other shop’s rows.</p><p class="source"><a href="https://github.com/Jaycubic/lynerrum/blob/main/docs/architecture.md"><span class="sr">Source: </span>docs/<wbr>architecture.md</a></p></li>
+        <li><h3>Personal data sealed for each shop</h3><p>Names, addresses and secrets are encrypted with the shop’s own keys. The master key stays outside the database.</p><p class="source"><a href="https://github.com/Jaycubic/lynerrum/blob/main/crates/lynerrum-vault/src/lib.rs"><span class="sr">Source: </span>crates/<wbr>lynerrum-vault/<wbr>src/<wbr>lib.rs</a></p></li>
+        <li><h3>Two buyers never get the last unit</h3><p>Tests let a hundred buyers reach for ten units at the same moment. Ten succeed.</p><p class="source"><a href="https://github.com/Jaycubic/lynerrum/blob/main/crates/lynerrum-orders/tests/races.rs"><span class="sr">Source: </span>crates/<wbr>lynerrum-orders/<wbr>tests/<wbr>races.rs</a></p></li>
+        <li><h3>Customers can take or erase their data</h3><p>Export and erase are in every shopper’s account, for India’s data protection law. Invoices stay as long as tax law asks.</p><p class="source"><a href="https://github.com/Jaycubic/lynerrum/blob/main/crates/lynerrum-identity/src/customer.rs"><span class="sr">Source: </span>crates/<wbr>lynerrum-identity/<wbr>src/<wbr>customer.rs</a></p></li>
+        <li><h3>No invented urgency</h3><p>Shops cannot type “hurry” or “only 2 left”. Lynerrum shows low stock itself, from the count.</p><p class="source"><a href="https://github.com/Jaycubic/lynerrum/blob/main/crates/lynerrum-storefront/src/claims.rs"><span class="sr">Source: </span>crates/<wbr>lynerrum-storefront/<wbr>src/<wbr>claims.rs</a></p></li>
+  </ul>
+  <p class="limits">What is still missing: a check by somebody independent. The <a href="https://github.com/Jaycubic/lynerrum/blob/main/docs/security/threat-model.md">threat model</a> lists the threats, the tests and the known limits.</p>
+</section>
+
+<section class="plans" id="plans" aria-labelledby="plans-title">
+  <div class="wrap">
+    <div class="head"><h2 id="plans-title">Run it yourself for free, or let it be hosted</h2>
+      <p class="sample">Sample prices for this demonstration. Hosted plans are not on sale yet.</p></div>
+    <fieldset class="period"><legend class="sr">Show prices</legend>
+      <label><input type="radio" name="period" value="monthly" checked><span>Monthly</span></label><label><input type="radio" name="period" value="yearly"><span>Yearly, 2 months free</span></label></fieldset>
+    <ul class="cards">
+        <li class="plan">
+          <h3>Own installation</h3>
+          <p class="soft">Your server, your rules.</p>
+          <p class="amount "><span class="num">₹0</span> <span>for good</span></p>
+          <a class="btn secondary" href="https://github.com/Jaycubic/lynerrum/blob/main/docs/operations/install.md">Read the install guide<span class="sr">, Own installation plan</span></a>
+          <ul class="ticks"><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Every workspace and module</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>No limits on products, staff or orders</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>As many shops as your server can carry</li></ul>
+        </li>
+        <li class="plan">
+          <h3>Trial</h3>
+          <p class="soft">Look around before you decide.</p>
+          <p class="amount "><span class="num">₹0</span> <span>to try</span></p>
+          <a class="btn secondary" href="https://github.com/Jaycubic/lynerrum#quick-start">Run the demo shops<span class="sr">, Trial plan</span></a>
+          <ul class="ticks"><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Store, Desk and Trade</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>100 products and 3 staff</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>100 orders a month</li></ul>
+        </li>
+        <li class="plan best">
+          <h3>Shop</h3><p class="rec">Recommended</p>
+          <p class="soft">For one busy shop.</p>
+          <p class="amount monthly"><span class="num">₹1,499</span> <span>a month</span></p><p class="amount yearly"><span class="num">₹14,990</span> <span>a year</span><small>₹2,998 less than 12 months</small></p>
+          <a class="btn primary" href="https://github.com/Jaycubic/lynerrum/issues/new/choose">Ask about hosting<span class="sr">, Shop plan</span></a>
+          <ul class="ticks"><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Store, Desk and Trade</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>2,000 products and 5 staff</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>1,000 orders a month</li></ul>
+        </li>
+        <li class="plan">
+          <h3>Trade</h3>
+          <p class="soft">Room for wholesale.</p>
+          <p class="amount monthly"><span class="num">₹4,999</span> <span>a month</span></p><p class="amount yearly"><span class="num">₹49,990</span> <span>a year</span><small>₹9,998 less than 12 months</small></p>
+          <a class="btn secondary" href="https://github.com/Jaycubic/lynerrum/issues/new/choose">Ask about hosting<span class="sr">, Trade plan</span></a>
+          <ul class="ticks"><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Store, Desk and Trade</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>20,000 products and 25 staff</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>10,000 orders a month</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Your own rules as extensions</li></ul>
+        </li>
+    </ul>
+    <details class="compare"><summary>Compare the plans in full<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+      <div class="scroll" tabindex="0" role="region" aria-label="Plan comparison"><table>
+        <thead><tr><th scope="col">Limit</th><th scope="col">Own installation</th><th scope="col">Trial</th><th scope="col">Shop</th><th scope="col">Trade</th></tr></thead>
+        <tbody><tr><th scope="row">Products</th><td>No limit</td><td>100</td><td>2,000</td><td>20,000</td></tr><tr><th scope="row">Staff</th><td>No limit</td><td>3</td><td>5</td><td>25</td></tr><tr><th scope="row">Orders a month</th><td>No limit</td><td>100</td><td>1,000</td><td>10,000</td></tr><tr><th scope="row">Storage</th><td>No limit</td><td>500 MB</td><td>5 GB</td><td>No limit</td></tr><tr><th scope="row">API requests a day</th><td>No limit</td><td>10,000</td><td>50,000</td><td>No limit</td></tr><tr><th scope="row">Store, Desk and Trade</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><th scope="row">Your own rules (extensions)</th><td>Yes</td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table></div>
+    </details>
+    <p class="more">Many shops, or needs that fit no card? <a href="https://github.com/Jaycubic/lynerrum/issues/new/choose">Tell us on GitHub</a>. Anyone can read what you write there.</p>
+  </div>
+</section>
+
+<section class="faq wrap" id="questions" aria-labelledby="faq-title">
+  <div class="faq-side"><h2 id="faq-title">Straight answers</h2>
+    <img src="/welcome/photo-ledger-500.webp" srcset="/welcome/photo-ledger-500.webp 500w, /welcome/photo-ledger-1000.webp 1000w" sizes="(min-width: 1440px) 420px, 30vw" width="1000" height="1250" alt="Two hands at a wooden desk: one on an open account book, the other holding a phone." loading="lazy" decoding="async" class="photo"></div>
+  <div class="answers">
+        <details name="faq" open><summary>Can I take real orders with it today?<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary><p>Not yet. No version has been released, and nobody independent has tested it. Before real money you need live payment keys, a check of tax and legal duties, and an outside security test. <a href="https://github.com/Jaycubic/lynerrum/blob/main/docs/operations/go-live.md">The full checklist</a> names each step and who does it.</p></details>
+        <details name="faq"><summary>What does it cost?<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary><p>The software is free, for one shop or many. You pay for the server you run it on and for your payment provider. The hosted plans on this page are samples and are not on sale.</p></details>
+        <details name="faq"><summary>Which payments does it take?<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary><p>Razorpay, cash on delivery, and a credit account for business buyers. The Razorpay part has been tried only against a stand-in so far, not with live keys.</p></details>
+        <details name="faq"><summary>Can I keep my website and add a shop to it?<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary><p>Yes. Place a product, a price or a cart in any page, show a whole workspace in a frame, or build your own pages on the API. <a href="#developers">See the three ways</a>.</p></details>
+        <details name="faq"><summary>Do I have to publish my changes?<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary><p>If other people use your changed version over a network, the AGPL-3.0 asks you to offer them its source. The client library, the web elements and the design files are Apache-2.0, so your own app stays yours. <a href="https://github.com/Jaycubic/lynerrum/blob/main/LICENSING.md">Read the licensing page</a>.</p></details>
+        <details name="faq"><summary>Does it work outside India?<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary><p>It is built for India first: GST, delivery by pincode, prices in rupees, Indian time and an English interface. Other countries need work that has not been done.</p></details>
+        <details name="faq"><summary>Can I leave and take my data with me?<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary><p>Yes. Staff with the right can take out everything the shop holds, and export orders and other lists as CSV.</p></details>
+  </div>
+</section>
+
+<section class="close" aria-labelledby="close-title">
+  <img src="/welcome/photo-still-900.webp" srcset="/welcome/photo-still-900.webp 900w, /welcome/photo-still-1900.webp 1900w" sizes="(min-width: 900px) 75vw, 100vw" width="1900" height="1267" alt="An iron kadai, a brass lota, a clay cup and cotton string on a marigold cloth." loading="lazy" decoding="async">
+  <div class="wrap close-row">
+    <h2 id="close-title">Open two sample shops on your own <span class="total">machine</span></h2>
+    <div><p>You need Linux, Rust, Node and Podman or Docker. The guide has every command.</p>
+    <p class="actions"><a class="btn signal" href="https://github.com/Jaycubic/lynerrum#quick-start">Try it on your machine</a><a class="btn on-ink" href="https://github.com/Jaycubic/lynerrum">Read the code</a></p></div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <div class="foot-brand"><p class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="mark-l" d="M6 4h6v12.5h14V22H6z"/><path class="mark-sum" d="M6 25h20v3.5H6z"/></svg><span>Lynerrum</span></p><p>The engine is <a href="https://github.com/Jaycubic/lynerrum/blob/main/LICENSE">AGPL-3.0</a>. Clients, elements and design files are <a href="https://github.com/Jaycubic/lynerrum/blob/main/LICENSES/Apache-2.0.txt">Apache-2.0</a>.</p><p>Photographs are AI-generated illustrations.</p></div>
+    <nav aria-label="Documentation"><ul><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/docs/architecture.md">Architecture</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/docs/operations/install.md">Install</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/docs/embedding.md">Embedding</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/clients/ts/README.md">TypeScript client</a></li></ul></nav>
+    <nav aria-label="Project"><ul><li><a href="https://github.com/Jaycubic/lynerrum">GitHub</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/CONTRIBUTING.md">Contribute</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/LICENSING.md">Licensing</a></li><li><a href="https://github.com/Jaycubic/lynerrum/blob/main/SECURITY.md">Security policy</a></li></ul></nav>
+    <nav aria-label="This installation"><ul><li><a href="/operator">Operator sign-in</a></li><li><a href="#plans">Plans</a></li><li><a href="#questions">Questions</a></li></ul></nav>
+  </div>
+</footer>
+<script type="module" src="/src/welcome/main.ts"></script>
+</body>
+</html>

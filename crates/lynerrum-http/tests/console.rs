@@ -8,7 +8,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Request, StatusCode};
 use lynerrum_db::test_support::{self, TestDb};
-use lynerrum_http::{AppState, Console, PERMISSIONS, Settings, router};
+use lynerrum_http::{AppState, Console, PERMISSIONS, Settings, WebFiles, router};
 use lynerrum_identity::{Email, totp};
 use lynerrum_tenancy::dns::Lookup;
 use lynerrum_tenancy::operator;
@@ -77,6 +77,10 @@ fn base32(text: &str) -> Vec<u8> {
 
 impl Site {
     async fn new(sign_up: bool) -> Self {
+        Self::with_web(sign_up, None).await
+    }
+
+    async fn with_web(sign_up: bool, web: Option<Arc<WebFiles>>) -> Self {
         let t = test_support::fresh().await;
         let vault = Vault::from_hex(&"5a".repeat(32)).unwrap();
         let dns: Arc<Mutex<HashMap<String, String>>> = Arc::default();
@@ -99,6 +103,7 @@ impl Site {
         };
         let settings = Settings {
             console: Some(Arc::new(console)),
+            web,
             ..Settings::default()
         };
         let app = router(AppState::new(t.db.clone(), vault.clone(), settings));
@@ -211,9 +216,87 @@ impl Site {
     }
 }
 
-const ROUTES: [(&str, &str); 12] = [
+/// A small build of the web interface, with or without the landing page.
+fn web(landing: bool) -> Option<Arc<WebFiles>> {
+    let dir = std::env::temp_dir().join(format!("lynerrum-landing-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(dir.join("welcome")).unwrap();
+    for name in ["index", "desk", "trade-desk", "operator"] {
+        let html = format!(
+            "<!doctype html><html data-app=\"{name}\"><head><!--lynerrum:head-->\
+             <!--/lynerrum:head--></head><body><!--lynerrum:data--></body></html>"
+        );
+        std::fs::write(dir.join(format!("{name}.html")), html).unwrap();
+    }
+    std::fs::write(dir.join("welcome/mode.js"), "mode").unwrap();
+    if landing {
+        let html = "<!doctype html><html data-app=\"welcome\"><title>Lynerrum</title></html>";
+        std::fs::write(dir.join("welcome.html"), html).unwrap();
+    }
+    let web = WebFiles::load(&dir).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    Some(Arc::new(web))
+}
+
+#[tokio::test]
+async fn the_landing_page_is_at_the_consoles_host_only() {
+    let site = Site::with_web(true, web(true)).await;
+    let (_, host, _) = site.shop("a").await;
+    let get = async |host: &str, path: &str| site.send("GET", host, path, "", &Value::Null).await;
+    for path in ["/", "/welcome"] {
+        let page = get(CONSOLE, path).await;
+        assert_eq!(page.status, 200, "{path}");
+        assert!(page.text.contains("data-app=\"welcome\""), "{path}");
+        assert!(!page.text.contains("noindex"));
+        assert!(!page.headers.contains_key("x-robots-tag"));
+        assert_eq!(page.headers["content-type"], "text/html; charset=utf-8");
+        let policy = page.headers["content-security-policy"].to_str().unwrap();
+        for part in [
+            "default-src 'none'",
+            "script-src 'self';",
+            "style-src 'self';",
+            "frame-ancestors 'none'",
+        ] {
+            assert!(policy.contains(part), "{part} is not in {policy}");
+        }
+        // A shop has its own pages there.
+        let page = get(&host, path).await;
+        assert!(page.text.contains("data-app=\"index\""), "{path}");
+    }
+    let robots = get(CONSOLE, "/robots.txt").await;
+    assert_eq!(robots.status, 200);
+    assert!(robots.text.contains("Disallow: /console/\n"));
+    assert!(robots.text.contains("Disallow: /operator\n"));
+    assert!(!robots.text.contains("Disallow: /\n"));
+    assert!(get(&host, "/robots.txt").await.text.contains("Sitemap: "));
+
+    assert_eq!(get(CONSOLE, "/welcome/mode.js").await.text, "mode");
+    let console = get(CONSOLE, "/operator").await;
+    assert!(console.text.contains("data-app=\"operator\""));
+    for host in [CONSOLE, &host] {
+        get(host, "/welcome.html").await.is(404, "not_found");
+    }
+    get(CONSOLE, "/account").await.is(404, "not_found");
+    get("unknown.example.test", "/").await.is(404, "not_found");
+    let sent = site.send("POST", CONSOLE, "/", "", &json!({})).await;
+    sent.is(404, "not_found");
+}
+
+#[tokio::test]
+async fn a_build_without_a_landing_page_works_as_before() {
+    let site = Site::with_web(true, web(false)).await;
+    for path in ["/", "/welcome", "/robots.txt"] {
+        site.send("GET", CONSOLE, path, "", &Value::Null)
+            .await
+            .is(404, "not_found");
+    }
+    let console = site
+        .send("GET", CONSOLE, "/operator", "", &Value::Null)
+        .await;
+    assert_eq!(console.status, 200);
+}
+
+const ROUTES: [(&str, &str); 11] = [
     ("GET", "/console/session"),
-    ("DELETE", "/console/session"),
     ("GET", "/console/tenants"),
     ("POST", "/console/tenants"),
     (
@@ -257,6 +340,15 @@ async fn the_console_does_not_exist_at_a_shops_host() {
             .await
             .is(401, "unauthorized");
     }
+    site.send(
+        "DELETE",
+        &host,
+        "/console/session",
+        &site.cookie,
+        &Value::Null,
+    )
+    .await
+    .is(404, "not_found");
     for path in ["/console/session", "/console/signup", "/console/invites/x"] {
         site.send("POST", &host, path, "", &json!({}))
             .await
@@ -714,5 +806,25 @@ async fn every_console_route_is_in_the_document() {
         "/shop/products/{slug}/reviews",
     ] {
         assert!(document["paths"][path].is_object(), "{path}");
+    }
+}
+
+/// Signing out ends the session on the server and takes the cookie away, also when the
+/// session has already ended or never was.
+#[tokio::test]
+async fn an_operator_can_always_sign_out() {
+    let site = Site::new(false).await;
+    for cookie in [site.cookie.as_str(), site.cookie.as_str(), ""] {
+        let out = site
+            .send("DELETE", CONSOLE, "/console/session", cookie, &Value::Null)
+            .await;
+        out.ok(204);
+        assert_eq!(
+            out.headers["set-cookie"],
+            "__Host-lynerrum_operator=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict; Secure"
+        );
+        site.send("GET", CONSOLE, "/console/session", cookie, &Value::Null)
+            .await
+            .is(401, "unauthorized");
     }
 }

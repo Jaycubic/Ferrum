@@ -57,6 +57,8 @@ pub struct WebFiles {
     desk: Template,
     trade: Template,
     operator: Template,
+    /// The page about Lynerrum itself. A build may leave it out.
+    welcome: Option<String>,
     /// By path, such as `/assets/a1b2.js`.
     files: HashMap<String, File>,
 }
@@ -130,6 +132,12 @@ impl WebFiles {
         let (store, desk) = (entry("index")?, entry("desk")?);
         let (trade, operator) = (entry("trade-desk")?, entry("operator")?);
 
+        // Not one of the files, or every shop would show it.
+        let welcome = found
+            .remove("/welcome.html")
+            .map(|html| String::from_utf8(html.into()).map_err(io::Error::other))
+            .transpose()?;
+
         let packed = |path: &str| path.ends_with(".br") || path.ends_with(".gz");
         let mut files = HashMap::new();
         for (path, plain) in found.iter().filter(|(path, _)| !packed(path)) {
@@ -147,8 +155,13 @@ impl WebFiles {
             desk,
             trade,
             operator,
+            welcome,
             files,
         })
+    }
+
+    pub(super) fn has_welcome(&self) -> bool {
+        self.welcome.is_some()
     }
 }
 
@@ -332,6 +345,14 @@ pub async fn page(State(state): State<AppState>, request: Request) -> Result<Res
     let last = path.rsplit('/').next().unwrap_or_default();
     if path.starts_with("/assets/") || last.contains('.') {
         return Err(Problem::not_found());
+    }
+
+    if (path == "/" || path == "/welcome")
+        && let Some(welcome) = &web.welcome
+        && crate::console::at_console(&state, &parts.headers).is_some()
+    {
+        let policy = content_policy(&Policy::Store, None);
+        return html(StatusCode::OK, welcome.clone(), &policy, &parts.headers);
     }
 
     let staff = [
@@ -560,6 +581,7 @@ mod tests {
             legal: settings.legal,
             payment_methods: Vec::new(),
             home: Vec::new(),
+            sign_in: crate::identity::google::SignInOptions { google: false },
         }
     }
 

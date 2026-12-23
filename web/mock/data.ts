@@ -131,7 +131,7 @@ items.push(draft);
 export const theme: Theme = { accent: "#0b4a7a", font: "anek", radius: 6, mode: "auto", density: "comfortable" };
 export const legal: ShopInfo["legal"] = { business_name: "Lohar Kitchen Private Limited", address: "Unit 4, Example Industrial Estate, Hadapsar, Pune, Maharashtra 411013", gstin: gst("27AAACL1234C1Z"), support_email: "help@lohar.example.test", support_phone: "020 5550 0142", grievance_officer: "Grievance desk, grievance@lohar.example.test" };
 const mediaOf = (slug: string) => items.find((i) => i.product.slug === slug)?.product.media[0] ?? null;
-export const shop: Omit<ShopInfo, "theme_css" | "categories"> = {
+export const shop: Omit<ShopInfo, "theme_css" | "categories" | "sign_in"> = {
   name: "Lohar Kitchen", tagline: "Iron, brass and clay for the everyday kitchen", logo: null, currency: "INR", locale: "en-IN", theme, legal, payment_methods: ["test", "razorpay", "cod"],
   home: [
     { type: "hero", title: "Iron that outlasts the stove", text: "Cast in Kolhapur, seasoned with groundnut oil, and heavy enough to notice. A good tawa is bought once.", media: mediaOf("deep-kadai"), link: "/c/cookware", link_label: "See the cookware" },

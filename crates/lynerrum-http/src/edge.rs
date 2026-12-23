@@ -130,8 +130,12 @@ fn strict(method: &Method, route: &str) -> Option<limit::Rule> {
         | "/v1/session/password"
         | "/v1/session/two-factor"
         | "/v1/session/two-factor/confirm"
+        | "/v1/session/google"
+        | "/v1/session/google/start"
         | "/v1/invites/{token}"
         | "/shop/session"
+        | "/shop/session/google"
+        | "/shop/session/google/start"
         | "/shop/session/code"
         | "/console/session"
         | "/console/invites/{token}"
@@ -310,6 +314,22 @@ mod tests {
         for (method, route, rule) in [
             (Method::POST, "/v1/session", Some("address sign-in")),
             (Method::GET, "/v1/session", None),
+            (Method::POST, "/v1/session/google", Some("address sign-in")),
+            (
+                Method::POST,
+                "/v1/session/google/start",
+                Some("address sign-in"),
+            ),
+            (
+                Method::POST,
+                "/shop/session/google",
+                Some("address sign-in"),
+            ),
+            (
+                Method::POST,
+                "/shop/session/google/start",
+                Some("address sign-in"),
+            ),
             (Method::PUT, "/shop/cart/coupon", Some("address coupon")),
             (Method::POST, "/v1/quotes", Some("address quote")),
             (Method::POST, "/shop/checkout", Some("address checkout")),

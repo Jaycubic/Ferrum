@@ -75,6 +75,8 @@ async fn settings_routes_refuse_strangers_and_weak_keys() {
             ("PUT", "/v1/settings/shop"),
             ("GET", "/v1/settings/delivery"),
             ("PUT", "/v1/settings/delivery"),
+            ("GET", "/v1/settings/public-address"),
+            ("PUT", "/v1/settings/public-address"),
             ("GET", "/v1/settings/embedding"),
             ("PUT", "/v1/settings/embedding"),
             ("POST", "/v1/embed-tokens"),

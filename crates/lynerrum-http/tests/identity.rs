@@ -717,6 +717,55 @@ async fn answers_tell_browsers_to_be_careful() {
     }
 }
 
+/// Signing out ends the session on the server and takes the cookie away with the
+/// attributes it was set with, also when the session has already ended.
+#[tokio::test]
+async fn anybody_can_always_sign_out() {
+    let w = world().await;
+    let staff = w.owner(&w.a, A).await;
+    let customer = w.customer("asha@example.test").await;
+    let gone = "Path=/; Max-Age=0; HttpOnly; SameSite";
+    for (cookie, path, look, cleared) in [
+        (
+            &staff,
+            "/v1/session",
+            "/v1/session",
+            vec![format!("__Host-lynerrum_staff=; {gone}=Strict; Secure")],
+        ),
+        (
+            &customer,
+            "/shop/session",
+            "/shop/me",
+            vec![
+                format!("__Host-lynerrum_customer=; {gone}=Lax; Secure"),
+                format!("__Host-lynerrum_host_customer=; {gone}=None; Partitioned; Secure"),
+            ],
+        ),
+    ] {
+        for auth in [cookie.as_str(), cookie.as_str(), ""] {
+            let out = w.call("DELETE", A, auth, path, Value::Null).await.is(204);
+            let mut set: Vec<&str> = out
+                .headers
+                .get_all("set-cookie")
+                .iter()
+                .map(|value| value.to_str().unwrap())
+                .collect();
+            set.sort_unstable();
+            assert_eq!(set, cleared, "{path}");
+            w.get(A, auth, look).await.refused(401, "unauthorized");
+        }
+    }
+    let mut admin = w.admin().await;
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM identity.staff_session)
+              + (SELECT count(*) FROM identity.customer_session)",
+    )
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}
+
 // ------------------------------------------------------------------- customers
 
 /// T15: the same answer, the same row and the same mail for every address.

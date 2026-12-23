@@ -29,7 +29,10 @@ pub use page::{
     theme_rules,
 };
 pub use settings::{Block, HomeSection, Legal, PaymentMethod, ShopSettings};
-pub use store::{delivery_rules, origins, save_delivery, save_origins, save_settings, settings};
+pub use store::{
+    delivery_rules, origins, public_address, save_delivery, save_origins, save_public_address,
+    save_settings, settings,
+};
 pub use theme::{Density, Font, Mode, Theme, ThemeCss, contrast};
 pub use zone::{TIME_ZONE, day_start, local_date};
 

@@ -48,6 +48,10 @@ const TEXT: Record<string, string> = {
   refund_too_large: "This is more than what is left to refund. A refund on its way counts too. Wait until it is done, then look at the order again.",
   not_paid: "Nobody has paid this order yet, so there is no money to return. Record the payment first.",
   supplied_by_another: "Another supplier already sends one of these products. Take it off that supplier's list first.",
+  wrong_code: "That code is not right, or it is too old. Look at the newest one and type it again.",
+  google_sign_in: "This sign-in with Google ran out, or it began in another browser. Start it again.",
+  google_not_accepted: "This Google account cannot sign in here. Use your email and password.",
+  google_unavailable: "Google does not answer. Try again in a moment, or sign in another way.",
   rate_limited: "Too many tries. Wait a minute, then try again.",
 };
 const PLACE = "The state and the pincode do not belong together. Correct one of them.";

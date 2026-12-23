@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.mark{flex:none}
+.rule{fill:var(--ly-signal)}
+.word{display:inline-flex;align-items:center;gap:var(--ly-2);font-weight:750;font-stretch:122%;letter-spacing:-.015em;font-size:1.25rem;line-height:1}
+
+/* Each line stands on a rule, and the total on two. */
+.ledger{display:grid;gap:var(--ly-3);width:min(26rem,100%);padding:var(--ly-6);padding-left:calc(var(--ly-6) + 4px);border-radius:var(--ly-radius-card);background:linear-gradient(90deg,currentColor 0 4px,transparent 0),color-mix(in srgb,currentColor 7%,transparent);overflow:hidden}
+.ledger figcaption{font-weight:650}
+.ledger dl{font-variant-numeric:tabular-nums}
+.ledger dl>div{display:flex;justify-content:space-between;gap:var(--ly-4);padding-block:var(--ly-2);border-bottom:1px solid color-mix(in srgb,currentColor 26%,transparent)}
+.ledger dd{text-align:right;white-space:nowrap}
+.ledger .sum{border-bottom:4px double currentColor;font-weight:700;padding-top:var(--ly-3)}
+.ledger .sum dd{font-size:var(--ly-text-lg);line-height:1.2;color:var(--gate-sum,inherit)}
+
+.drawing{flex:none}
+.sheet{fill:var(--ly-surface);stroke:var(--ly-line-strong);stroke-width:1.5}
+.proof{fill:var(--ly-accent)}
+.lines{stroke:var(--ly-line);stroke-width:1.5}
+.total{stroke:var(--ly-line-strong);stroke-width:1.5}
+.object{fill:var(--ly-accent-soft);stroke:var(--ly-accent);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}

@@ -72,6 +72,7 @@ Settings tests are in [`storefront.rs`](../../crates/lynerrum-storefront/tests/s
 |---|---|
 | T1 | `tenants_have_their_own_shop`, `each_shop_shows_its_own_settings`, `settings_routes_refuse_strangers_and_weak_keys`, `another_tenants_extension_is_unknown_and_never_runs`, `another_shops_extension_is_unknown`, `extension_routes_refuse_strangers_and_weak_keys`, `an_embed_token_is_good_for_one_tenant_and_a_short_time` |
 | T8 | `only_pages_that_take_payment_may_load_the_provider`, `store_pages_carry_title_data_and_a_strict_policy`. No page allows inline scripts. Checkout and Trade have their own policy, not their own origin |
+| Mails that lead away | Only staff with `settings:write` and a fresh sign-in can set the address in mails about orders, and the change is in the journal: `a_public_address_is_a_plain_https_address`, `links_in_mails_lead_to_the_shops_public_address` |
 | T9, theme and pages | `only_colours_are_accents`, `unknown_fields_and_markup_types_are_refused`, `bad_settings_are_refused`, `links_cannot_run_or_leave_unnoticed`, `hostile_text_never_becomes_a_tag`, `any_text_keeps_the_page_whole`, `a_hostile_product_title_adds_no_element`, `every_accent_can_be_read_in_both_modes` |
 | T10 | `an_embed_token_works_for_its_origin_shop_and_scope_only`, `other_sites_can_ask_only_for_embeddable_routes`, `a_token_opens_only_the_routes_of_its_scopes`, `only_the_cart_cookie_passes_in_either_direction`, `a_changed_embed_token_is_refused` |
 | T11 | `panels_are_framed_only_by_listed_sites`, `origins_are_exact`, `staff_pages_come_from_their_own_entry`. The page's own check of each message is [described](../embedding.md) and belongs to the web interface |
@@ -94,6 +95,7 @@ Settings tests are in [`storefront.rs`](../../crates/lynerrum-storefront/tests/s
 | Cross-site requests | `requests_from_other_websites_are_refused`, `answers_tell_browsers_to_be_careful` |
 | Stolen database | `a_stolen_database_names_nobody_and_opens_nothing` |
 | Slow or greedy visitors | `edge.rs`: `a_visitor_who_never_finishes_the_headers_is_cut_off`, `one_address_cannot_take_every_connection` |
+| Signing out | `anybody_can_always_sign_out`; for operators, in [`console.rs`](../../crates/lynerrum-http/tests/console.rs), `an_operator_can_always_sign_out` |
 | Privacy | `export_shows_everything_and_erasure_leaves_nothing`, `a_customer_keeps_a_profile_and_addresses` |
 
 Limits:
@@ -103,6 +105,30 @@ Limits:
 - An authenticator is offered to staff, not demanded. Passkeys are not built.
 - That unknown addresses take as long as known ones is built in, by doing the same work, but no test measures it.
 - Lynerrum has no TLS of its own. It listens only on the local machine unless told otherwise, and needs a proxy in front.
+
+## Sign-in with Google
+
+The authorization code flow with PKCE (S256), run by the server. The browser never holds a token of Google's, and Lynerrum keeps none: it reads the ID token once. The code is in [`google.rs`](../../crates/lynerrum-identity/src/google.rs), the tests are in [`lynerrum-http/tests/google.rs`](../../crates/lynerrum-http/tests/google.rs) and run against a stand-in that signs real tokens.
+
+| Attack | Control | Tests |
+|---|---|---|
+| Forged or borrowed ID token | RS256 only, whatever the token says; key by `kid` from Google's list; `iss`, `aud`, `azp`, `exp`, `iat` and `nonce` checked; `email_verified` must be true | `a_token_that_is_wrong_in_any_way_signs_nobody_in` |
+| Somebody is made to finish a stranger's sign-in, or a `code` or `state` is stolen or used again | One row for each sign-in, bound to the shop, to the audience and to a cookie of this browser (`HttpOnly`, `Strict`, `__Host-`), for ten minutes. The first code that arrives uses it up | `a_sign_in_belongs_to_one_browser_one_shop_and_one_moment` |
+| A customer's sign-in is used at the Desk | The audience is in the row, and each has its own cookie and address | `customers_and_staff_cannot_use_each_others_sign_in` |
+| Takeover through an address that changed hands | Google's id for the person decides, not the address. For an id that is new here, the address counts by itself only if Google runs the mailbox (gmail.com, or a Workspace domain in `hd`). Any other address also needs a mailed code | `any_other_address_needs_a_mailed_code_the_first_time`, `guessing_the_mailed_code_is_stopped`, `an_address_that_changed_hands_takes_the_account_from_the_old_holder` |
+| A stranger becomes staff, or learns who works here | Google never makes staff. All who may not enter get one answer. A person who has a Google account linked keeps that one, and a new invitation ends the link | `google_never_makes_staff_and_says_the_same_to_all_who_may_not` |
+| Google used to get around the authenticator or the limits | Two-factor codes as after a password, and one count of tries for both ways | `an_authenticator_is_still_asked_for_and_guessing_is_stopped` |
+| A stolen Google session is used for refunds or exports | The session is never fresh: these still ask for the password | `staff_sign_in_but_the_session_is_not_fresh` |
+| Sent to another website | The return address comes from the settings or the shop's known hosts, never from an unchecked `Host`. `return_to` takes only a path | `nobody_is_sent_to_another_website`, `a_website_in_front_of_the_shop_gets_its_customers_back` |
+| Many invented key ids make the server call Google | One call a minute at most for an unknown key, and one at a time | `googles_keys_are_kept_and_asked_for_again_with_care` |
+| Secrets and personal data | The client secret is sealed and never shown. Google's id and the address are kept as keyed hashes, and what waits for a code is sealed | `the_setting_is_guarded_and_never_shows_its_secret`, `export_names_the_link_and_erasure_removes_it` |
+
+Limits:
+
+- Whoever controls a person's Google account controls their sign-in here. For staff, the authenticator and the password for serious changes stand in the way.
+- The administrator of a Workspace domain can open any mailbox of it, and so any account with such an address. The same holds for mailed codes.
+- Lynerrum does not hear when a Google account is closed. Sessions end by their own rules, and staff who leave must be deactivated.
+- Google's key list is kept for an hour, and for a day while Google cannot be reached.
 
 ## Tests for payments, the journal and webhooks
 

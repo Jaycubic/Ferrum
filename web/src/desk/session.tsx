@@ -3,12 +3,14 @@ import type { StaffSession } from "@lynerrum/client";
 import * as staff from "@lynerrum/client/staff";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router";
-import { keyOf, useSend } from "../lib/api";
+import { useLocation, useNavigate, useParams } from "react-router";
+import { keyOf, useGet, useSend } from "../lib/api";
 import { isEmail } from "../lib/india";
 import { explain, hasCode } from "../lib/problem";
-import { Button, Dialog, Failure, Note, TextField, ui, useForm } from "../ui/kit";
-import { Gate } from "../ui/work";
+import { Gate } from "../ui/gate";
+import { BackToSignIn, GoogleButton, GoogleReturn, Or } from "../ui/google";
+import { Button, CodeField, Dialog, Failure, Note, PasswordField, TextField, ui, useForm } from "../ui/kit";
+import { useFramed } from "../ui/panel";
 
 export const Session = createContext<StaffSession | null>(null);
 export function useStaff(): StaffSession & { can: (need?: string) => boolean } {
@@ -19,19 +21,34 @@ export function useStaff(): StaffSession & { can: (need?: string) => boolean } {
 const code = (text: string) => !/^\d{6}$/.test(text.trim()) && !/^[a-z0-9-]{8,24}$/i.test(text.trim()) && "Type the 6 digits, or a recovery code.";
 
 export function SignIn() {
-  const client = useQueryClient(), [step, setStep] = useState<"password" | "code">("password");
+  const client = useQueryClient(), [step, setStep] = useState<"password" | "code">("password"), { pathname } = useLocation(), framed = useFramed();
+  // Google refuses to open inside a frame, so a panel does not offer it.
+  const google = useGet(framed ? null : staff.signInOptions(), { stale: 300_000 }).data?.google === true;
   const form = useForm({ email: "", password: "", code: "" }, (v) => ({ email: !isEmail(v.email.trim()) && "Type your work email.", password: !v.password && "Type your password.", code: step === "code" && code(v.code) }));
   const send = useSend(staff.signIn, { done: (s) => client.setQueryData(keyOf(staff.session()), s), failed: (e) => { if (hasCode(e, "code_required")) setStep("code"); } });
   return (
-    <Gate brand="Lynerrum Desk" title="Sign in">
+    <Gate kind="Desk" title={step === "code" ? "One more step" : "Sign in"}>
       <form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ email: v.email.trim(), password: v.password, ...(step === "code" ? { code: v.code.trim() } : {}) }))}>
-        {step === "password" ? <><TextField label="Email" type="email" autoComplete="username" autoFocus {...form.bind("email")} /><TextField label="Password" type="password" autoComplete="current-password" {...form.bind("password")} /></>
-          : <TextField key="code" label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" autoFocus hint="Lost your phone? Use one of your recovery codes." {...form.bind("code")} />}
+        {step === "password" ? <><TextField label="Email" type="email" autoComplete="username" autoFocus {...form.bind("email")} /><PasswordField label="Password" autoComplete="current-password" {...form.bind("password")} /></>
+          : <CodeField key="code" recovery label="Code from your authenticator app" autoFocus hint="Lost your phone? Use one of your recovery codes." {...form.bind("code")} />}
         {!hasCode(send.error, "code_required") && <Failure error={send.error} />}
-        <Button type="submit" look="primary" busy={send.busy}>{step === "code" ? "Confirm" : "Sign in"}</Button>
+        <Button type="submit" look="primary" wide busy={send.busy}>{step === "code" ? "Confirm" : "Sign in"}</Button>
         {step === "code" && <Button look="quiet" onClick={() => { setStep("password"); send.clear(); }}>Start again</Button>}
       </form>
+      {google && step === "password" && <div className={ui.stack}><Or /><GoogleButton start={() => staff.startGoogle(`/desk${pathname === "/" ? "" : pathname}`)} /></div>}
       <p className="small soft">Forgot your password? The shop owner can send you a new invitation.</p>
+    </Gate>
+  );
+}
+/** Only a screen of this Desk, so that nothing else can be opened after a sign-in. */
+export const deskPath = (to: string): string => /^\/desk\/(?![/\\])/.test(to) ? to.slice(5) : "/";
+export function GoogleSignInReturn() {
+  const client = useQueryClient(), go = useNavigate();
+  return (
+    <Gate kind="Desk" title="Sign in with Google">
+      <GoogleReturn make={(code, state, two_factor_code) => staff.signInWithGoogle({ code, state, ...(two_factor_code ? { two_factor_code } : {}) })} retry={() => staff.startGoogle("/desk")} back={<BackToSignIn to="/" />}
+        done={(x) => { client.setQueryData(keyOf(staff.session()), x.session); void go(deskPath(x.return_to), { replace: true }); }} />
+      <p className="small soft">Google only shows who you are. It works for people whom the shop has invited, with the same email address.</p>
     </Gate>
   );
 }
@@ -40,11 +57,11 @@ export function Invite() {
   const form = useForm({ password: "", again: "" }, (v) => ({ password: v.password.length < 12 && "Use at least 12 letters. A short sentence works well.", again: v.again !== v.password && "The two do not match." }));
   const send = useSend(staff.acceptInvite, { done: (s) => { client.setQueryData(keyOf(staff.session()), s); void go("/security", { replace: true }); } });
   return (
-    <Gate brand="Lynerrum Desk" title="Join the shop">
+    <Gate kind="Desk" title="Join the shop">
       <p>Choose a password. Next, you connect an authenticator app.</p>
       <form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run(token, v.password))}>
-        <TextField label="New password" type="password" autoComplete="new-password" hint="12 letters or more." {...form.bind("password")} /><TextField label="New password again" type="password" autoComplete="new-password" {...form.bind("again")} />
-        <Failure error={send.error} /><Button type="submit" look="primary" busy={send.busy}>Join the shop</Button>
+        <PasswordField strength label="New password" autoComplete="new-password" hint="12 letters or more. A short sentence works well." {...form.bind("password")} /><PasswordField label="New password again" autoComplete="new-password" {...form.bind("again")} />
+        <Failure error={send.error} /><Button type="submit" look="primary" wide busy={send.busy}>Join the shop</Button>
       </form>
     </Gate>
   );
@@ -61,8 +78,8 @@ export function useFresh(): { ask: (then: () => void) => void; again: (then: () 
     <Dialog title="Confirm it is you" open onClose={() => { setThen(null); send.clear(); }}>
       <form className={ui.stack} noValidate onSubmit={form.submit((v) => void send.run({ password: v.password, ...(v.code ? { code: v.code.trim() } : {}) }))}>
         <p>This touches money, access or personal data. After you confirm, you are not asked again for 10 minutes.</p>
-        <TextField label="Password" type="password" autoComplete="current-password" autoFocus {...form.bind("password")} />
-        {s.staff.two_factor && <TextField label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" {...form.bind("code")} />}
+        <PasswordField label="Password" autoComplete="current-password" autoFocus {...form.bind("password")} />
+        {s.staff.two_factor && <CodeField recovery label="Code from your authenticator app" {...form.bind("code")} />}
         {Boolean(send.error) && <Note tone="bad">{explain(send.error)}</Note>}
         <Button type="submit" look="primary" busy={send.busy}>Confirm</Button>
       </form>

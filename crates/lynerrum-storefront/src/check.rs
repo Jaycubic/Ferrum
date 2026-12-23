@@ -114,6 +114,34 @@ pub fn link(field: &str, value: &str) -> Check {
     }
 }
 
+/// The start of links to a shop on another website: `https://`, a host as in an origin,
+/// and perhaps a path of plain names, without `/` at the end. So whatever is added to it
+/// stays on that website and under that path.
+pub(crate) fn public_address(address: &str) -> Result<(), StorefrontError> {
+    let good = address.strip_prefix("https://").is_some_and(|rest| {
+        let (host, path) = rest
+            .split_once('/')
+            .map_or((rest, None), |(h, p)| (h, Some(p)));
+        let plain = |name: &str| {
+            !matches!(name, "" | "." | "..")
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b))
+        };
+        address.len() <= 300
+            && host.contains('.')
+            && crate::check_origin(&format!("https://{host}")).is_ok()
+            && path.is_none_or(|path| path.split('/').all(plain))
+    });
+    if good {
+        Ok(())
+    } else {
+        Err(invalid(
+            "`address` must look like https://www.example.test/shop, without / at the end",
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,5 +201,39 @@ mod tests {
         for bad in ["", "12345", "98765+43210", "call me"] {
             assert!(phone("p", bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_public_address_is_a_plain_https_address() {
+        for good in [
+            "https://www.example.test",
+            "https://www.example.test/shop",
+            "https://www.example.test:8443/en/shop_1",
+        ] {
+            assert!(public_address(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "http://www.example.test",
+            "https://",
+            "https://localhost",
+            "https://WWW.example.test",
+            "https://www.example.test/",
+            "https://www.example.test/shop/",
+            "https://www.example.test//shop",
+            "https://www.example.test/../shop",
+            "https://www.example.test/shop?a=b",
+            "https://www.example.test/shop#a",
+            "https://www.example.test/a%2fb",
+            "https://www.example.test/a b",
+            "https://www.example.test/shop\nhttps://evil.test",
+            "https://www.example.test\\@evil.test",
+            "https://user:word@www.example.test/shop",
+            "https://user@www.example.test",
+        ] {
+            assert!(public_address(bad).is_err(), "{bad}");
+        }
+        let long = format!("https://www.example.test/{}", "a".repeat(300));
+        assert!(public_address(&long).is_err());
     }
 }

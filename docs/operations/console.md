@@ -16,6 +16,8 @@ The console is off until it has hosts of its own. Set these for `lynerrum serve`
 
 `crates/lynerrum-db/roles.sql` makes the role `lynerrum_console`. Run it again when you upgrade from an older version, before `lynerrum migrate`, and give the role a password. The server refuses to start the console with any role that could read a shop's tables.
 
+At `/` and `/welcome` these hosts show the landing page about Lynerrum, if the web build has one (`welcome.html`). Search engines may list it. The console itself is at `/operator`, which `robots.txt` asks them to leave out. A shop's host never shows either.
+
 ## Operators
 
 ```

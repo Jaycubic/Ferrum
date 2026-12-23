@@ -36,6 +36,8 @@ pub struct Settings {
     pub rate_limits: bool,
     /// The way to payment gateways.
     pub gateways: lynerrum_payments::Gateways,
+    /// The way to Google, for signing in.
+    pub google: lynerrum_identity::google::Google,
     /// Checks the addresses that staff give for webhooks.
     pub outbound: lynerrum_net::Client,
     /// The operator's console. Without it, its routes do not exist.
@@ -50,6 +52,7 @@ impl Default for Settings {
             trusted_proxies: Vec::new(),
             rate_limits: true,
             gateways: lynerrum_payments::Gateways::default(),
+            google: lynerrum_identity::google::Google::default(),
             outbound: lynerrum_net::Client::default(),
             console: None,
         }

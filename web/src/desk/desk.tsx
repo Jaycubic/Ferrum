@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import * as staff from "@lynerrum/client/staff";
-import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { Route, Routes, useNavigate } from "react-router";
-import { keyOf, onSignedOut, useGet, useSend } from "../lib/api";
+import { useGet } from "../lib/api";
+import { useSessionEnd, useSignOut } from "../lib/session";
 import { isStatus } from "../lib/problem";
 import type { IconName } from "../ui/icons";
-import { Bones, ButtonLink, Empty, Failure, useDebounced } from "../ui/kit";
+import { Bones, ButtonLink, Empty, Failure, useDebounced, useToast } from "../ui/kit";
 import { Page, Palette, Workspace, type Hit, type Place } from "../ui/work";
-import { Invite, Session, SignIn, useStaff } from "./session";
+import { GoogleSignInReturn, Invite, Session, SignIn, useStaff } from "./session";
 import { TodayPage } from "./today";
 
 type Module = Record<string, ComponentType>;
 const from = (load: () => Promise<unknown>, name: string) => lazy(() => load().then((m) => { const part = (m as Module)[name]; if (!part) throw new Error(name); return { default: part }; }));
-const orders = () => import("./orders"), products = () => import("./products"), stock = () => import("./stock"), prices = () => import("./prices"), people = () => import("./people"), trade = () => import("./trade"), reports = () => import("./reports"), settings = () => import("./settings"), shop = () => import("./shop"), delivery = () => import("./delivery"), payments = () => import("./payments"), data = () => import("./data");
+const orders = () => import("./orders"), products = () => import("./products"), stock = () => import("./stock"), prices = () => import("./prices"), people = () => import("./people"), trade = () => import("./trade"), reports = () => import("./reports"), settings = () => import("./settings"), shop = () => import("./shop"), delivery = () => import("./delivery"), payments = () => import("./payments"), data = () => import("./data"), google = () => import("./google");
 
 /** One table for the routes, the side list, the palette and what a person may open. */
 interface Screen { path: string; need?: string; page: ComponentType; nav?: [label: string, icon: IconName, group?: string] }
@@ -45,7 +45,8 @@ const SCREENS: Screen[] = [
   { path: "/settings/delivery", need: "settings:read", page: from(delivery, "Delivery"), nav: ["Delivery", "truck", "Settings"] },
   { path: "/settings/payments", need: "settings:read", page: from(payments, "Payments"), nav: ["Payments", "card", "Settings"] },
   { path: "/settings/staff", need: "staff:manage", page: from(settings, "Team"), nav: ["Staff", "person", "Settings"] },
-  { path: "/settings/keys", need: "settings:read", page: from(settings, "Keys"), nav: ["API keys", "key", "Settings"] },
+  { path: "/settings/google", need: "settings:read", page: from(google, "GoogleSettings"), nav: ["Google sign-in", "key", "Settings"] },
+  { path: "/settings/keys", need: "settings:read", page: from(settings, "Keys"), nav: ["API keys", "bolt", "Settings"] },
   { path: "/settings/webhooks", need: "webhooks:manage", page: from(settings, "Webhooks"), nav: ["Webhooks", "link", "Settings"] },
   { path: "/settings/extensions", need: "extensions:manage", page: from(settings, "Extensions"), nav: ["Extensions", "plug", "Settings"] },
   { path: "/settings/embedding", need: "settings:read", page: from(settings, "Embedding"), nav: ["Embedding", "external", "Settings"] },
@@ -54,20 +55,21 @@ const SCREENS: Screen[] = [
 ];
 
 export function Desk() {
-  const session = useGet(staff.session(), { stale: 60_000 }), client = useQueryClient();
+  const session = useGet(staff.session(), { stale: 60_000 });
   // Any read that says "signed out" brings back the sign-in form, at the same address.
-  useEffect(() => onSignedOut(() => { if (client.getQueryData(keyOf(staff.session()))) client.removeQueries({ queryKey: keyOf(staff.session()) }); }), [client]);
+  useSessionEnd(staff.session);
   return (
     <Routes>
       <Route path="/invite/:token" element={<Invite />} />
+      <Route path="/sign-in/google" element={<GoogleSignInReturn />} />
       <Route path="*" element={session.data ? <Session value={session.data}><Inside /></Session> : session.isPending ? <Bones rows={8} /> : isStatus(session.error, 401) ? <SignIn /> : <Failure error={session.error} retry={() => void session.refetch()} />} />
     </Routes>
   );
 }
 function Inside() {
-  const me = useStaff(), client = useQueryClient(), [finding, setFinding] = useState(false);
+  const me = useStaff(), go = useNavigate(), say = useToast(), [finding, setFinding] = useState(false);
   const today = useGet(me.can("reports:read") ? staff.today() : null, { stale: 30_000, every: 60_000 }).data;
-  const out = useSend(staff.signOut, { done: () => { client.clear(); } });
+  const out = useSignOut(staff.signOut, staff.session, () => { void go("/"); say("You are signed out."); });
   useEffect(() => {
     const keys = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setFinding((f) => !f); } };
     window.addEventListener("keydown", keys); return () => window.removeEventListener("keydown", keys);
@@ -76,7 +78,7 @@ function Inside() {
   const allowed = SCREENS.filter((x) => me.can(x.need));
   const places: Place[] = [...(me.can("reports:read") ? [{ to: "/", label: "Today", icon: "today" as const }] : []), ...allowed.flatMap((x) => x.nav ? [{ to: x.path, label: x.nav[0], icon: x.nav[1], ...(x.nav[2] ? { group: x.nav[2] } : {}), count: counts[x.path] }] : [])];
   return (
-    <Workspace name={me.shop.name} kind="Desk" places={places} who={me.staff.name} onSignOut={() => void out.run()} find={() => setFinding(true)}>
+    <Workspace name={me.shop.name} kind="Desk" places={places} who={{ name: me.staff.name || me.staff.email, email: me.staff.email, security: "/security" }} out={out} find={{ open: () => setFinding(true), label: "Find a screen, an order or a product" }} help={<Help />}>
       <Suspense fallback={<Bones rows={8} />}>
         <Routes>
           <Route index element={me.can("reports:read") ? <TodayPage /> : <Start places={places} />} />
@@ -88,6 +90,7 @@ function Inside() {
     </Workspace>
   );
 }
+const Help = () => <><h2>How things work here</h2><p>A line with a solid edge on its left is a proof. Open it to see how a price, a total or a count came to be.</p><ul><li><span>Find anything</span><kbd>Ctrl K</kbd></li><li><span>Close what is open</span><kbd>Esc</kbd></li></ul><p className="small soft">Need a screen that is missing? The person who manages staff in your shop can open it to you.</p></>;
 const Start = ({ places }: { places: Place[] }) => <Page title="Welcome"><Empty title="Choose where to start" action={places[0] && <ButtonLink look="primary" to={places[0].to}>Go to {places[0].label.toLowerCase()}</ButtonLink>}>Your screens are in the menu.</Empty></Page>;
 
 function Finder({ open, onClose, places }: { open: boolean; onClose: () => void; places: Place[] }) {

@@ -25,4 +25,4 @@ export function Tile({ of: p, lead, eager }: { of: ProductCard; lead?: boolean; 
     </li>
   );
 }
-export const TileBones = ({ count = 8 }: { count?: number }) => <ul className={s.tiles} aria-busy="true">{Array.from({ length: count }, (_, i) => <li key={i} className={s.tile}><div className={cx(s.shot, s.wait)} /><div className={cx(s.line, s.wait)} /><div className={cx(s.line, s.short, s.wait)} /></li>)}</ul>;
+export const TileBones = ({ count = 8, front = false }: { count?: number; front?: boolean }) => <ul className={cx(s.tiles, front && s.shelf)} aria-busy="true">{Array.from({ length: count }, (_, i) => <li key={i} className={s.tile}><div className={cx(s.shot, s.wait)} /><div className={cx(s.line, s.wait)} /><div className={cx(s.line, s.short, s.wait)} /></li>)}</ul>;

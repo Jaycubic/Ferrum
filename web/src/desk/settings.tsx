@@ -7,7 +7,7 @@ import { keyOf, useGet, useList, useSend } from "../lib/api";
 import { date, moment } from "../lib/dates";
 import { isEmail } from "../lib/india";
 import { Icon } from "../ui/icons";
-import { Bones, Button, Check, Confirm, Dialog, Empty, Failure, IconButton, ListTable, Load, MoneyField, Note, Secret, SelectField, Tag, TextField, ui, useDownload, useForm, useToast } from "../ui/kit";
+import { Bones, Button, Check, CodeField, Confirm, Dialog, Empty, Failure, IconButton, ListTable, Load, MoneyField, Note, PasswordField, Secret, SelectField, Tag, TextField, ui, useDownload, useForm, useToast } from "../ui/kit";
 import { Card, Page } from "../ui/work";
 import { useFresh, useStaff } from "./session";
 import { Qr } from "../ui/qr";
@@ -129,8 +129,8 @@ export function Security() {
     <Page title="Your sign-in" lead={me.email}><div className={ui.two}>
       <Card title="Authenticator app" actions={<Tag tone={me.two_factor ? "ok" : "wait"}>{me.two_factor ? "On" : "Off"}</Tag>}>
         {codes ? <><Note tone="ok" live>Your app is connected.</Note><p>Keep these codes on paper or in a password manager. Each one signs you in once if you lose your phone.</p><ul className={s.codes}>{codes.map((c) => <li key={c}>{c}</li>)}</ul><div className={ui.row}><Button onClick={() => download("lynerrum-recovery-codes.txt", "text/plain", codes.join("\n"))}><Icon name="download" size={16} />Download codes</Button><Button look="primary" onClick={() => setCodes(null)}>I kept them</Button></div></>
-          : setup ? <form className={ui.stack} noValidate onSubmit={code.submit((v) => void confirm.run(v.code.trim()))}><p>1. Scan this with your authenticator app.</p><Qr text={setup.uri} /><details><summary>I cannot scan it</summary><p>Type this key in the app:</p><Secret label="Key for the app" value={setup.secret} /></details><p>2. Type the code the app shows.</p><TextField label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} {...code.bind("code")} /><Failure error={confirm.error} /><div><Button type="submit" look="primary" busy={confirm.busy}>Connect the app</Button></div></form>
-            : <form className={`${ui.stack} ${s.short}`} noValidate onSubmit={password.submit((v) => void start.run({ password: v.password, ...(me.two_factor ? { code: v.code.trim() } : {}) }))}><p>{me.two_factor ? "You type a code from your phone each time you sign in. To move to a new phone, connect it here." : "After your password you also type a code from your phone. A stolen password is then not enough."}</p><TextField label="Your password" type="password" autoComplete="current-password" {...password.bind("password")} />{me.two_factor && <TextField label="Code from your present app" inputMode="numeric" autoComplete="one-time-code" {...password.bind("code")} />}<Failure error={start.error} /><div><Button type="submit" look="primary" busy={start.busy}>{me.two_factor ? "Connect a new phone" : "Set it up"}</Button></div></form>}
+          : setup ? <form className={ui.stack} noValidate onSubmit={code.submit((v) => void confirm.run(v.code.trim()))}><p>1. Scan this with your authenticator app.</p><Qr text={setup.uri} /><details><summary>I cannot scan it</summary><p>Type this key in the app:</p><Secret label="Key for the app" value={setup.secret} /></details><p>2. Type the code the app shows.</p><CodeField label="Code" {...code.bind("code")} /><Failure error={confirm.error} /><div><Button type="submit" look="primary" busy={confirm.busy}>Connect the app</Button></div></form>
+            : <form className={`${ui.stack} ${s.short}`} noValidate onSubmit={password.submit((v) => void start.run({ password: v.password, ...(me.two_factor ? { code: v.code.trim() } : {}) }))}><p>{me.two_factor ? "You type a code from your phone each time you sign in. To move to a new phone, connect it here." : "After your password you also type a code from your phone. A stolen password is then not enough."}</p><PasswordField label="Your password" autoComplete="current-password" {...password.bind("password")} />{me.two_factor && <CodeField recovery label="Code from your present app" {...password.bind("code")} />}<Failure error={start.error} /><div><Button type="submit" look="primary" busy={start.busy}>{me.two_factor ? "Connect a new phone" : "Set it up"}</Button></div></form>}
       </Card>
       <ChangePassword />
     </div></Page>
@@ -143,8 +143,8 @@ function ChangePassword() {
   return (
     <Card title="Password">
       <form className={`${ui.stack} ${s.short}`} noValidate onSubmit={form.submit((v) => void send.run({ password: v.password, new_password: v.next, ...(me.two_factor ? { code: v.code.trim() } : {}) }))}>
-        <TextField label="Password you use now" type="password" autoComplete="current-password" {...form.bind("password")} />{me.two_factor && <TextField label="Code from your authenticator app" inputMode="numeric" autoComplete="one-time-code" {...form.bind("code")} />}
-        <TextField label="New password" type="password" autoComplete="new-password" hint="12 letters or more." {...form.bind("next")} /><TextField label="New password again" type="password" autoComplete="new-password" {...form.bind("again")} />
+        <PasswordField label="Password you use now" autoComplete="current-password" {...form.bind("password")} />{me.two_factor && <CodeField recovery label="Code from your authenticator app" {...form.bind("code")} />}
+        <PasswordField strength label="New password" autoComplete="new-password" hint="12 letters or more. A short sentence works well." {...form.bind("next")} /><PasswordField label="New password again" autoComplete="new-password" {...form.bind("again")} />
         <Failure error={send.error} /><div><Button type="submit" look="primary" busy={send.busy}>Change password</Button></div>
       </form>
     </Card>

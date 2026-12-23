@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A constructed sheet works under a strict content policy, where a <style> tag would be refused.
 const css = `
-:host{--_bg:var(--lynerrum-surface,#fff);--_sunken:var(--lynerrum-sunken,#e9edf1);--_ink:var(--lynerrum-ink,#16202b);--_soft:var(--lynerrum-ink-soft,#4c5966);--_line:var(--lynerrum-line,#76828f);--_accent:var(--lynerrum-accent,#0b4a7a);--_on:var(--lynerrum-on-accent,#fff);--_bad:var(--lynerrum-danger,#9b2d1f);--_radius:var(--lynerrum-radius,6px);
+:host{--_bg:var(--lynerrum-surface,#fff);--_sunken:var(--lynerrum-sunken,#e9edf1);--_ink:var(--lynerrum-ink,#16202b);--_soft:var(--lynerrum-ink-soft,#4c5966);--_line:var(--lynerrum-line,#76828f);--_accent:var(--lynerrum-accent,#0b4a7a);--_on:var(--lynerrum-on-accent,#fff);--_bad:var(--lynerrum-danger,#9b2d1f);--_radius:var(--lynerrum-radius,10px);
 display:block;font-family:var(--lynerrum-font,inherit);color:var(--_ink);line-height:1.45;font-variant-numeric:tabular-nums}
 :host([mode=dark]){--_bg:var(--lynerrum-surface,#18222c);--_sunken:var(--lynerrum-sunken,#121b23);--_ink:var(--lynerrum-ink,#e8edf2);--_soft:var(--lynerrum-ink-soft,#a9b5c1);--_line:var(--lynerrum-line,#8593a1);--_accent:var(--lynerrum-accent,#8fc1ea);--_on:var(--lynerrum-on-accent,#0b1a27);--_bad:var(--lynerrum-danger,#f0a093)}
 :host(lynerrum-price){display:inline}:host(lynerrum-price) p{display:inline}:host(lynerrum-price) .price{font-size:inherit}:host(lynerrum-price) .soft{margin-inline-start:.35em}

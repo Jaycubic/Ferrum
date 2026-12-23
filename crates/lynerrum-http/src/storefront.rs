@@ -14,18 +14,20 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use lynerrum_db::{Db, TenantTx};
+use lynerrum_journal::{Data, Kind, append};
 use lynerrum_kernel::Money;
 use lynerrum_storefront::{
     Block, Delivery, DeliveryRules, HomeSection, Legal, PaymentMethod, ShopSettings,
     StorefrontError, Theme, ThemeCss,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::auth::{Auth, SETTINGS_READ, SETTINGS_WRITE};
 use crate::body::{idempotency_key, once, parse, read};
+use crate::identity::google::SignInOptions;
 use crate::problem::Problem;
 use crate::shop::Shop;
 use crate::state::AppState;
@@ -41,6 +43,8 @@ pub use web::{WebFiles, page};
     put_settings,
     get_delivery,
     put_delivery,
+    get_public_address,
+    put_public_address,
     embed::get_origins,
     embed::put_origins,
     embed::new_token,
@@ -57,6 +61,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/v1/settings/embedding",
             get(embed::get_origins).put(embed::put_origins),
+        )
+        .route(
+            "/v1/settings/public-address",
+            get(get_public_address).put(put_public_address),
         )
         .route("/v1/embed-tokens", post(embed::new_token))
         .route("/v1/host-sessions", post(embed::new_host_session))
@@ -134,6 +142,7 @@ pub struct ShopInfo {
     legal: Legal,
     payment_methods: Vec<PaymentMethod>,
     home: Vec<ShopSection>,
+    sign_in: SignInOptions,
 }
 
 async fn info(tx: &mut TenantTx) -> Result<ShopInfo, Problem> {
@@ -170,7 +179,9 @@ async fn info(tx: &mut TenantTx) -> Result<ShopInfo, Problem> {
             HomeSection::Text { blocks } => ShopSection::Text { blocks },
         })
         .collect();
+    let google = lynerrum_identity::google::enabled(tx).await?;
     Ok(ShopInfo {
+        sign_in: SignInOptions { google },
         logo: picture(settings.logo_id),
         theme_css: settings.theme.css(),
         name: settings.name,
@@ -371,6 +382,74 @@ pub async fn put_delivery(
     Ok(changed(response))
 }
 
+/// Where buyers see the shop, if another website shows it.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PublicAddress {
+    /// Such as `https://www.example.test/shop`. Links in mails about orders become
+    /// `<address>/orders/<number>?token=...`, so that website must answer there. `null`
+    /// means the shop's own pages.
+    #[schema(required, max_length = 300)]
+    address: Option<String>,
+}
+
+/// The address with which links in mails about orders begin.
+#[utoipa::path(get, path = "/v1/settings/public-address", tag = "settings",
+    responses(
+        (status = 200, description = "The address", body = PublicAddress),
+        (status = "4XX", description = "Refused", body = Problem, content_type = "application/problem+json"),
+        (status = "5XX", description = "Failed", body = Problem, content_type = "application/problem+json"),
+    ),
+    security(("key" = ["settings:read"])))]
+pub async fn get_public_address(
+    State(db): State<Db>,
+    auth: Auth,
+) -> Result<Json<PublicAddress>, Problem> {
+    let scope = auth.require(SETTINGS_READ)?;
+    let mut tx = db.tenant_tx(scope, "settings.public_address").await?;
+    let address = lynerrum_storefront::public_address(&mut tx).await?;
+    Ok(Json(PublicAddress { address }))
+}
+
+/// Replaces the address, also for mails about orders that exist. Staff need a sign-in of
+/// the last ten minutes, because those mails carry a link that opens the order.
+#[utoipa::path(put, path = "/v1/settings/public-address", tag = "settings",
+    request_body = PublicAddress,
+    params(("Idempotency-Key" = String, Header, description = "8 to 128 visible ASCII characters")),
+    responses(
+        (status = 200, description = "The address as stored", body = PublicAddress),
+        (status = "4XX", description = "Refused", body = Problem, content_type = "application/problem+json"),
+        (status = "5XX", description = "Failed", body = Problem, content_type = "application/problem+json"),
+    ),
+    security(("key" = ["settings:write"])))]
+pub async fn put_public_address(
+    State(db): State<Db>,
+    auth: Auth,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Response, Problem> {
+    const OP: &str = "settings.public_address.put";
+    let scope = auth.require_fresh(SETTINGS_WRITE)?;
+    let key = idempotency_key(&headers)?;
+    let body = read(body)?;
+    let wanted: PublicAddress = parse(&body)?;
+    let tenant = scope.tenant().0;
+    let data = Data::new()
+        .actor(&auth.actor())
+        .word("setting", "public_address")
+        .flag("enabled", wanted.address.is_some());
+    let tx = db.tenant_tx(scope, OP).await?;
+    let response = once(tx, OP, &key, &body, async move |tx| {
+        lynerrum_storefront::save_public_address(tx, wanted.address.as_deref()).await?;
+        append(tx, Kind::SettingsChanged, tenant, data)
+            .await
+            .map_err(|error| Problem::internal(&error))?;
+        Ok(wanted)
+    })
+    .await?;
+    Ok(changed(response))
+}
+
 /// The address that the visitor opened, such as `https://shop.example.test`. Use it
 /// only after [`Shop`] has found the host, so that callers cannot choose it.
 fn address(state: &AppState, headers: &HeaderMap) -> Result<String, Problem> {
@@ -404,9 +483,21 @@ fn public(kind: &'static str, body: String) -> Response {
 
 async fn robots(
     State(state): State<AppState>,
-    _shop: Shop,
+    shop: Result<Shop, Problem>,
     headers: HeaderMap,
 ) -> Result<Response, Problem> {
+    let landing = state
+        .settings
+        .web
+        .as_ref()
+        .is_some_and(|web| web.has_welcome());
+    if landing && crate::console::at_console(&state, &headers).is_some() {
+        return Ok(public(
+            "text/plain; charset=utf-8",
+            "User-agent: *\nDisallow: /console/\nDisallow: /operator\n".to_owned(),
+        ));
+    }
+    shop?;
     let address = address(&state, &headers)?;
     Ok(public(
         "text/plain; charset=utf-8",

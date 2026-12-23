@@ -66,7 +66,8 @@ services:
       - --web=/usr/share/lynerrum/web
       # Caddy is the only one on this network, so its word about visitors counts.
       - --trusted-proxy=172.30.74.0/24
-    # "outside" because it asks the payment provider to prepare payments.
+    # "outside" because it asks the payment provider to prepare payments, and
+    # Google who signed in.
     networks: [inside, proxy, outside]
     environment:
       LYNERRUM_APP_URL_FILE: /run/secrets/app_url

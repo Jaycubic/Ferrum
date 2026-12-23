@@ -13,7 +13,7 @@ const dist = fileURLToPath(new URL("../dist/", import.meta.url)), port = Number(
 const elements = fileURLToPath(new URL("../../elements/", import.meta.url));
 const API = ["/shop/", "/v1/", "/trade/", "/console/", "/media/", "/hooks/"];
 const TYPES: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain", ".html": "text/html; charset=utf-8" };
-type Kind = "store" | "pays" | "staff" | "panel";
+type Kind = "store" | "pays" | "staff" | "panel" | "welcome";
 function policy(kind: Kind, style: string | null): string {
   const pays = kind === "pays", hash = style === null ? "" : ` 'sha256-${createHash("sha256").update(style).digest("base64")}'`;
   return `default-src 'none'; script-src 'self'${pays ? " https://checkout.razorpay.com" : ""}; style-src 'self'${hash}; img-src 'self' data:${kind === "staff" || kind === "panel" ? " blob:" : ""}; font-src 'self'; connect-src 'self'${pays ? " https://api.razorpay.com" : ""}; `
@@ -22,6 +22,8 @@ function policy(kind: Kind, style: string | null): string {
 /** Address, file, title and policy. The first that fits wins; every other address is the Store. */
 const PAGES: [root: string, file: string, title: string, kind: Kind][] = [
   ["/desk", "desk", "Desk", "staff"], ["/trade-desk", "trade-desk", "Trade", "pays"], ["/operator", "operator", "Console", "staff"],
+  // Lynerrum's own page. The server answers with it at / of the Console's address.
+  ["/welcome", "welcome", "Lynerrum", "welcome"],
   ["/panel/desk", "desk", "Desk", "panel"], ["/panel/trade", "trade-desk", "Trade", "panel"],
 ];
 /** `text` with everything from the first `start` to the end of the next `end` replaced. */
@@ -59,7 +61,8 @@ createServer((req, res) => {
     style = themeCss(info.theme, info.theme_css); head += `<style>${style}</style>`;
     html = html.replace("<!--lynerrum:data-->", () => `<script type="application/json" id="lynerrum-data">${data({ "/shop/info": info, ...productAt(path), ...(kind === "panel" ? { panel: { origins: embedOrigins() } } : {}) })}</script>`);
   }
-  html = html.includes("<!--lynerrum:head-->") ? between(html, "<!--lynerrum:head-->", "<!--/lynerrum:head-->", head) : between(html, '<meta name="robots"', "</title>", head);
+  // The landing page brings its own title and description.
+  if (kind !== "welcome") html = html.includes("<!--lynerrum:head-->") ? between(html, "<!--lynerrum:head-->", "<!--/lynerrum:head-->", head) : between(html, '<meta name="robots"', "</title>", head);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": policy(kind, style), "Referrer-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff" });
   res.end(html);
 }).listen(port, "127.0.0.1", () => console.log(`Lynerrum with mock data: http://127.0.0.1:${port}`));

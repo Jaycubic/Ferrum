@@ -24,6 +24,22 @@
   --ly-success: #2f6248; /* green earth */
   --ly-success-soft: #e2f0e8;
   --ly-focus: #0b4a7a;
+
+  /* Brand: Lynerrum's own ground and signal. A tenant's Store uses neither. */
+  --ly-brand: #0a3354;
+  --ly-brand-deep: #06233b;
+  --ly-brand-raised: #164566;
+  --ly-on-brand: #f3f8fc;
+  --ly-on-brand-soft: #b4cbdd;
+  --ly-brand-line: #2a5674;
+  --ly-signal: #f4b33d; /* marigold */
+  --ly-signal-strong: #ffc661;
+  --ly-on-signal: #06233b;
+
+  /* Raised things: a close contact shadow and a soft wide one, both tinted blue. */
+  --ly-shadow-1: 0 1px 2px rgb(6 35 59 / 0.07), 0 2px 6px rgb(6 35 59 / 0.05);
+  --ly-shadow-2: 0 2px 4px rgb(6 35 59 / 0.07), 0 10px 24px -6px rgb(6 35 59 / 0.14);
+  --ly-shadow-3: 0 6px 12px -2px rgb(6 35 59 / 0.12), 0 28px 60px -12px rgb(6 35 59 / 0.32);
 }
 
 :root {
@@ -34,6 +50,8 @@
   --ly-text-lg: 1.25rem;
   --ly-text-xl: 1.75rem;
   --ly-text-2xl: 2.5rem;
+  --ly-text-3xl: 3.25rem;
+  --ly-text-4xl: 4.25rem;
 
   /* Space: 4px base */
   --ly-1: 0.25rem;
@@ -44,7 +62,8 @@
   --ly-8: 2rem;
   --ly-12: 3rem;
 
-  --ly-radius: 6px;
+  --ly-radius: 10px;
+  --ly-radius-card: calc(var(--ly-radius) * 1.4);
   --ly-control: 44px; /* minimum target in Store */
   --ly-page: 90rem;
   --ly-ease: 160ms cubic-bezier(0.2, 0, 0, 1);
@@ -69,11 +88,25 @@
   --ly-success: #8fcbaa;
   --ly-success-soft: #1d3529;
   --ly-focus: #82bce4;
+
+  --ly-brand: #0b273c;
+  --ly-brand-deep: #071a29;
+  --ly-brand-raised: #17405c;
+  --ly-on-brand: #eef5fa;
+  --ly-on-brand-soft: #a5bfd2;
+  --ly-brand-line: #214a65;
+  --ly-signal: #f4b33d;
+  --ly-signal-strong: #ffc661;
+  --ly-on-signal: #06233b;
+
+  --ly-shadow-1: 0 1px 2px rgb(2 10 17 / 0.4), 0 2px 6px rgb(2 10 17 / 0.25);
+  --ly-shadow-2: 0 2px 4px rgb(2 10 17 / 0.4), 0 10px 24px -6px rgb(2 10 17 / 0.55);
+  --ly-shadow-3: 0 6px 12px -2px rgb(2 10 17 / 0.45), 0 28px 60px -12px rgb(2 10 17 / 0.75);
 }
 
 /* Desk and Trade show more rows at once; Store stays roomy. */
 [data-density="compact"] {
-  --ly-control: 36px;
+  --ly-control: 40px;
 }
 
 /* Example tenants: what a brand may change, and nothing else. */

@@ -1234,6 +1234,7 @@ dependencies = [
  "getrandom 0.4.4",
  "lynerrum-db",
  "lynerrum-kernel",
+ "lynerrum-net",
  "lynerrum-vault",
  "ring",
  "serde",
@@ -1242,6 +1243,7 @@ dependencies = [
  "thiserror",
  "time",
  "tokio",
+ "url",
  "utoipa",
  "uuid",
 ]
