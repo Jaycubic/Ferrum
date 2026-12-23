@@ -3,7 +3,7 @@
 #   podman build -t lynerrum .
 #   docker build -f Containerfile -t lynerrum .
 
-FROM docker.io/library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS web
+FROM docker.io/library/node:25-trixie-slim@sha256:aabbe39553d15ede8a97cc60c9e1a97034ff772afcf696ea42b94e7f5f2ec71b AS web
 WORKDIR /src
 COPY . .
 # No package may run a script of its own while it is installed.
@@ -19,7 +19,7 @@ RUN mkdir -p /out/web && if [ -f web/package.json ]; then \
 
 # Debian 12 has an older C library, so the program also runs on servers that are
 # not brand new.
-FROM docker.io/library/rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS program
+FROM docker.io/library/rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS program
 WORKDIR /src
 # The image has the right compiler. Without this, rustup would fetch it again,
 # because rust-toolchain.toml calls it "1.94" and the image "1.94.1".
