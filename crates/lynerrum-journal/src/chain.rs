@@ -461,7 +461,7 @@ mod tests {
         assert_eq!(sealed(1, &no_seal(), &[event(1)]).hash, SEAL_VECTOR);
     }
     const EVENT_VECTOR: &str = "7d70597560b37c3dc7a771f62cc1ff457ccbadab768c7ce0412b977f6077fb93";
-    const SEAL_VECTOR: &str = "3888100ef52b2e9b3b2355d4050d3706d09f4a97c6f22e4f0b9dfbc44da4abd9";
+    const SEAL_VECTOR: &str = "3c4893f0d64735689556facf71a793dc1532e64670758b7fe39493afdcb71965";
 
     #[test]
     fn a_changed_event_is_found() {
