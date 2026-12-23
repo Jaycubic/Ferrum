@@ -23,7 +23,7 @@ lynerrum-reviews = { path = "crates/lynerrum-reviews" }
 lynerrum-vault = { path = "crates/lynerrum-vault" }
 lynerrum-identity = { path = "crates/lynerrum-identity" }
 lynerrum-http = { path = "crates/lynerrum-http" }
-argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 lynerrum-net = { path = "crates/lynerrum-net" }
 lynerrum-journal = { path = "crates/lynerrum-journal" }
 lynerrum-payments = { path = "crates/lynerrum-payments" }
