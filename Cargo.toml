@@ -7,18 +7,44 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 license = "AGPL-3.0-only"
-repository = "https://github.com/Jaycubic/Ferrum"
+repository = "https://github.com/Jaycubic/lynerrum"
 publish = false
 
 [workspace.dependencies]
-ferrum-kernel = { path = "crates/ferrum-kernel" }
-ferrum-db = { path = "crates/ferrum-db" }
-ferrum-stock = { path = "crates/ferrum-stock" }
-ferrum-http = { path = "crates/ferrum-http" }
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "tokio"] }
+lynerrum-kernel = { path = "crates/lynerrum-kernel" }
+lynerrum-db = { path = "crates/lynerrum-db" }
+lynerrum-catalog = { path = "crates/lynerrum-catalog" }
+lynerrum-pricing = { path = "crates/lynerrum-pricing" }
+lynerrum-extensions = { path = "crates/lynerrum-extensions" }
+lynerrum-stock = { path = "crates/lynerrum-stock" }
+lynerrum-storefront = { path = "crates/lynerrum-storefront" }
+lynerrum-tenancy = { path = "crates/lynerrum-tenancy" }
+lynerrum-reviews = { path = "crates/lynerrum-reviews" }
+lynerrum-vault = { path = "crates/lynerrum-vault" }
+lynerrum-identity = { path = "crates/lynerrum-identity" }
+lynerrum-http = { path = "crates/lynerrum-http" }
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
+lynerrum-net = { path = "crates/lynerrum-net" }
+lynerrum-journal = { path = "crates/lynerrum-journal" }
+lynerrum-payments = { path = "crates/lynerrum-payments" }
+lynerrum-orders = { path = "crates/lynerrum-orders" }
+lynerrum-trade = { path = "crates/lynerrum-trade" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
 base64 = "0.22"
+csv = "1"
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+form_urlencoded = "1"
 getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+ring = "0.17"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "server", "server-graceful", "service", "tokio"] }
+lettre = { version = "0.11", default-features = false, features = ["ring", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls"] }
+http-body-util = "0.1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+url = "2"
 proptest = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -34,7 +60,7 @@ sqlx = { version = "0.9", default-features = false, features = [
     "time",
 ] }
 thiserror = "2"
-time = { version = "0.3", features = ["formatting", "serde"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tracing = "0.1"
 tower = { version = "0.5", default-features = false, features = ["util"] }
@@ -43,6 +69,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 trybuild = "1"
 utoipa = { version = "6", features = ["uuid"] }
 uuid = { version = "1", features = ["v7", "serde"] }
+wasmi = { version = "2", default-features = false, features = ["std", "validate", "auto-dispatch", "deterministic"] }
+wat = { version = "1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

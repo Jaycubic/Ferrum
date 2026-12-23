@@ -1,0 +1,25 @@
+[package]
+name = "lynerrum-stock"
+description = "Stock that cannot be oversold: unit rows over a pool, and timed holds."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+lynerrum-db.workspace = true
+lynerrum-kernel.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+lynerrum-db = { workspace = true, features = ["test-support"] }
+proptest.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

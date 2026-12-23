@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Lynerrum
+# Only the Rust tests that are never part of the program. They hold invented
+# passwords, and print them when they fail. All rules stay on for everything else,
+# also for the unit tests inside src/, because CodeQL can leave out only whole files.
+paths-ignore:
+  - crates/*/tests/**

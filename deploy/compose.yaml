@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# One shop server: PostgreSQL, Lynerrum and Caddy, which has the certificates.
+# docs/operations/install.md explains each step.
+#   cp .env.example .env && ./init-secrets.sh
+#   podman compose up -d      (or: docker compose up -d)
+name: lynerrum
+
+x-lynerrum: &lynerrum
+  image: ${LYNERRUM_IMAGE:?copy .env.example to .env}
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  mem_limit: 512m
+  logging: &logging
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+services:
+  database:
+    image: docker.io/library/postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: unless-stopped
+    networks: [inside]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+    secrets: [admin_password, owner_password, app_password, worker_password, console_password, backup_password]
+    volumes:
+      - data:/var/lib/postgresql
+      - ./postgres/first-start.sh:/docker-entrypoint-initdb.d/10-lynerrum.sh:ro
+      - ../crates/lynerrum-db/roles.sql:/lynerrum/roles.sql:ro
+      - ./postgres/backup-role.sql:/lynerrum/backup-role.sql:ro
+    # The entry script changes to the user postgres, and needs these to do so.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 256m
+    mem_limit: ${DATABASE_MEMORY:-2g}
+    # Time to write everything down before it is stopped by force.
+    stop_grace_period: 1m
+    healthcheck:
+      # Over TCP: the server that runs during the first set-up does not listen there.
+      test: [CMD, pg_isready, -q, -h, 127.0.0.1, -U, postgres, -d, lynerrum]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  migrate:
+    <<: *lynerrum
+    command: [migrate]
+    restart: "no"
+    networks: [inside]
+    environment:
+      LYNERRUM_OWNER_URL_FILE: /run/secrets/owner_url
+    secrets: [owner_url]
+    depends_on:
+      database: { condition: service_healthy }
+
+  serve:
+    <<: *lynerrum
+    command:
+      - serve
+      - --listen=0.0.0.0:7400
+      - --web=/usr/share/lynerrum/web
+      # Caddy is the only one on this network, so its word about visitors counts.
+      - --trusted-proxy=172.30.74.0/24
+    # "outside" because it asks the payment provider to prepare payments.
+    networks: [inside, proxy, outside]
+    environment:
+      LYNERRUM_APP_URL_FILE: /run/secrets/app_url
+      LYNERRUM_CONSOLE_URL_FILE: /run/secrets/console_url
+      LYNERRUM_MASTER_KEY_FILE: /run/secrets/master_key
+      LYNERRUM_CONSOLE_HOSTS: ${LYNERRUM_CONSOLE_HOSTS:-}
+      LYNERRUM_SHOP_DOMAIN: ${LYNERRUM_SHOP_DOMAIN:-}
+      LYNERRUM_SIGN_UP: ${LYNERRUM_SIGN_UP:-off}
+      LYNERRUM_CLOSING_DAYS: ${LYNERRUM_CLOSING_DAYS:-30}
+      LYNERRUM_LOG: ${LYNERRUM_LOG:-info}
+    secrets: [app_url, console_url, master_key]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *lynerrum
+    command: [worker]
+    # "outside" because it sends webhooks, mail and refunds.
+    networks: [inside, outside]
+    environment:
+      LYNERRUM_WORKER_URL_FILE: /run/secrets/worker_url
+      LYNERRUM_MASTER_KEY_FILE: /run/secrets/master_key
+      LYNERRUM_LOG: ${LYNERRUM_LOG:-info}
+      LYNERRUM_MAIL: ${LYNERRUM_MAIL:-off}
+      LYNERRUM_MAIL_FROM: ${LYNERRUM_MAIL_FROM:-}
+      LYNERRUM_SMTP_HOST: ${LYNERRUM_SMTP_HOST:-}
+      LYNERRUM_SMTP_PORT: ${LYNERRUM_SMTP_PORT:-465}
+      LYNERRUM_SMTP_USER: ${LYNERRUM_SMTP_USER:-}
+      LYNERRUM_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    secrets: [worker_url, master_key, smtp_password]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  proxy:
+    image: docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    networks: [proxy, outside]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      LYNERRUM_HOSTS: ${LYNERRUM_HOSTS:?the addresses of the shops, in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?where to warn about certificates, in .env}
+      LYNERRUM_UPSTREAM: serve:7400
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - proxy_config:/config
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    depends_on: [serve]
+    logging: *logging
+
+  # podman compose run --rm backup
+  backup:
+    image: docker.io/library/postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    profiles: [tools]
+    networks: [inside]
+    user: "${BACKUP_USER:-0}"
+    entrypoint: [/lynerrum/backup.sh, /backups]
+    environment:
+      LYNERRUM_BACKUP_URL_FILE: /run/secrets/backup_url
+    secrets: [backup_url]
+    volumes:
+      - ../scripts/backup.sh:/lynerrum/backup.sh:ro
+      - ${BACKUP_FOLDER:-./backups}:/backups
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  # The database can reach nothing outside, and nothing outside can reach it.
+  inside: { internal: true }
+  proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.74.0/24
+  outside: {}
+
+volumes:
+  data:
+  certificates:
+  proxy_config:
+
+secrets:
+  admin_password: { file: ./secrets/admin_password }
+  owner_password: { file: ./secrets/owner_password }
+  app_password: { file: ./secrets/app_password }
+  worker_password: { file: ./secrets/worker_password }
+  console_password: { file: ./secrets/console_password }
+  backup_password: { file: ./secrets/backup_password }
+  owner_url: { file: ./secrets/owner_url }
+  app_url: { file: ./secrets/app_url }
+  worker_url: { file: ./secrets/worker_url }
+  console_url: { file: ./secrets/console_url }
+  backup_url: { file: ./secrets/backup_url }
+  master_key: { file: ./secrets/master_key }
+  smtp_password: { file: ./secrets/smtp_password }

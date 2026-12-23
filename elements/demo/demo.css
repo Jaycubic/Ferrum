@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0. Another site's style, to show that neither side breaks the other. */
+body{margin:0;background:#f6f1e7;color:#2b2118;font:1.125rem/1.6 Georgia,serif}
+main{max-width:42rem;margin:0 auto;padding:3rem 1rem}
+h1{font-size:2.4rem;line-height:1.1}
+button{background:hotpink}
+lynerrum-price{--lynerrum-ink:inherit}
+lynerrum-product,lynerrum-cart{margin-block:1.5rem;--lynerrum-accent:#7a3b12;--lynerrum-radius:2px}

@@ -1,0 +1,19 @@
+{
+  "name": "@lynerrum/client",
+  "version": "0.1.0",
+  "description": "Typed client for the Lynerrum commerce API",
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": ["dist", "src"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./shop": { "types": "./dist/shop.d.ts", "default": "./dist/shop.js" },
+    "./trade": { "types": "./dist/trade.d.ts", "default": "./dist/trade.js" },
+    "./staff": { "types": "./dist/staff.d.ts", "default": "./dist/staff.js" },
+    "./operator": { "types": "./dist/operator.d.ts", "default": "./dist/operator.js" }
+  },
+  "sideEffects": false,
+  "scripts": { "build": "tsc -p .", "check": "tsc -p . --noEmit" },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "typescript": "~6.0.3" }
+}

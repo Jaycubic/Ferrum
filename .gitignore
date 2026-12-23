@@ -11,3 +11,10 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
+__pycache__/
+perf/results/
+perf/lighthouse/results/
+/results/
+.lighthouseci/
+/deploy/secrets/
+/deploy/backups/

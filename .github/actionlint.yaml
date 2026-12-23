@@ -1,0 +1,6 @@
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      # GitHub's syntax of July 2026 for actions of the same repository, which
+      # actionlint 1.7.12 does not know yet.
+      - 'specifying action "\$/\.github/actions/'

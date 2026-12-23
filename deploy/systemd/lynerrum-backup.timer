@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the database of Lynerrum every night
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=20min
+# Catches up if the server was off at that time.
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

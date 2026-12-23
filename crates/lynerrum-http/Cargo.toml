@@ -1,0 +1,57 @@
+[package]
+name = "lynerrum-http"
+description = "Lynerrum's HTTP API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+lynerrum-catalog.workspace = true
+lynerrum-db.workspace = true
+lynerrum-extensions.workspace = true
+lynerrum-identity.workspace = true
+lynerrum-kernel.workspace = true
+lynerrum-pricing.workspace = true
+lynerrum-journal.workspace = true
+lynerrum-net.workspace = true
+lynerrum-orders.workspace = true
+lynerrum-payments.workspace = true
+lynerrum-reviews.workspace = true
+lynerrum-stock.workspace = true
+lynerrum-storefront.workspace = true
+lynerrum-tenancy.workspace = true
+lynerrum-trade.workspace = true
+lynerrum-vault.workspace = true
+form_urlencoded.workspace = true
+http-body-util = { workspace = true, features = ["channel"] }
+hyper.workspace = true
+hyper-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["net", "sync"] }
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+lynerrum-db = { workspace = true, features = ["test-support"] }
+image.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["io-util", "net"] }
+wat.workspace = true
+lynerrum-net = { workspace = true, features = ["test-support"] }
+ring.workspace = true
+tower.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true
