@@ -78,7 +78,7 @@ jobs:
           # As in deny.toml, plus what the usual npm build tools need.
           allow-licenses: >-
             MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unicode-3.0, Zlib, AGPL-3.0-only,
-            0BSD, BlueOak-1.0.0, CC0-1.0, CC-BY-4.0, MIT-0, MPL-2.0, OFL-1.1, Python-2.0
+            0BSD, BlueOak-1.0.0, CC0-1.0, CC-BY-4.0, MIT-0, MPL-2.0, OFL-1.1, PSF-2.0, Python-2.0
 
   secrets:
     runs-on: ubuntu-24.04
